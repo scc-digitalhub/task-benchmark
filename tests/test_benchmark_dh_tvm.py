@@ -180,7 +180,7 @@ class TVMBenchmarkExampleTests(unittest.TestCase):
                 with (
                     patch.object(
                         example,
-                        "ImageNet10ImageClassificationDataLoader",
+                        "ImageNette160ImageClassificationDataLoader",
                         return_value=loader,
                     ),
                     patch.object(example, "class_labels", return_value={0: "label"}),
@@ -245,6 +245,59 @@ class TVMBenchmarkExampleTests(unittest.TestCase):
         )
         classifier.close.assert_called_once_with()
 
+    def test_class_labels_use_imagenette_imagenet_indices(self) -> None:
+        loader = Mock()
+        loader.class_indices = {
+            "tench": 0,
+            "English springer": 217,
+            "cassette player": 482,
+            "chain saw": 491,
+            "church": 497,
+            "French horn": 566,
+            "garbage truck": 569,
+            "gas pump": 571,
+            "golf ball": 574,
+            "parachute": 701,
+        }
+        loader.classes = tuple(loader.class_indices)
+        with patch.dict(os.environ, {"OPEN_INFERENCE_LABELS_PATH": ""}):
+            labels = example.class_labels(loader)
+
+        self.assertEqual(labels[0], "tench")
+        self.assertEqual(labels[217], "English springer")
+        self.assertEqual(labels[482], "cassette player")
+        self.assertEqual(labels[701], "parachute")
+        self.assertEqual(labels[1], "__imagenet_class_1__")
+
+    def test_class_labels_reject_mismatched_imagenette_indices(self) -> None:
+        loader = Mock()
+        loader.class_indices = {
+            "tench": 0,
+            "English springer": 217,
+            "cassette player": 482,
+            "chain saw": 491,
+            "church": 497,
+            "French horn": 566,
+            "garbage truck": 569,
+            "gas pump": 571,
+            "golf ball": 574,
+            "parachute": 701,
+        }
+        loader.classes = tuple(loader.class_indices)
+        mapping = {str(index): f"class-{index}" for index in range(1000)}
+        for label, index in loader.class_indices.items():
+            mapping[str(index)] = label
+        mapping["217"] = "incorrect class"
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            mapping_path = Path(temporary_directory) / "labels.json"
+            mapping_path.write_text(json.dumps(mapping), encoding="utf-8")
+            with patch.dict(
+                os.environ,
+                {"OPEN_INFERENCE_LABELS_PATH": str(mapping_path)},
+            ):
+                with self.assertRaisesRegex(ValueError, "ImageNette160 classes"):
+                    example.class_labels(loader)
+
     def test_benchmark_service_can_use_direct_service_url(self) -> None:
         run_id = "cbe0097faab5492895f218158d367747"
         service_url = f"s-tvmserve-{run_id}.dev-platform:8080"
@@ -255,7 +308,7 @@ class TVMBenchmarkExampleTests(unittest.TestCase):
         )
         with patch.object(
             example,
-            "ImageNet10ImageClassificationDataLoader",
+            "ImageNette160ImageClassificationDataLoader",
         ) as data_loader:
             with self.assertRaisesRegex(ValueError, "Expected the YOLO FP32 input"):
                 example.benchmark_service(

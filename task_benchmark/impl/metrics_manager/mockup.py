@@ -27,8 +27,9 @@ class MockupMetricsManager(MetricsManager):
         window_from: int | None = None,
         window_to: int | None = None,
         metric_names: list[str] | None = None,
+        wait_seconds: float = 0,
     ) -> JSONValue:
-        """Return a fixture copy, ignoring params, bounds, and metric names."""
+        """Return a fixture copy, ignoring params, bounds, names, and wait."""
         self._validate_window(window_from, window_to)
         if not isinstance(service_id, str):
             raise TypeError("service_id must be a string")

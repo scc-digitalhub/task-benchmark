@@ -14,7 +14,7 @@ import yaml
 
 from task_benchmark import BenchmarkManager
 from task_benchmark.impl.data_loader.image_classification import (
-    ImageNet10ImageClassificationDataLoader,
+    ImageNette160ImageClassificationDataLoader,
 )
 from task_benchmark.impl.evaluator.image_classification import (
     Top1ImageClassificationEvaluator,
@@ -90,10 +90,10 @@ class BatchedImageInvoker(Invoker[Tensor, Tensor]):
 
 
 def class_labels(
-    loader: ImageNet10ImageClassificationDataLoader,
+    loader: ImageNette160ImageClassificationDataLoader,
 ) -> dict[int, str]:
     if len(loader.classes) != 10:
-        raise ValueError("ImageNet10 must provide exactly 10 classes")
+        raise ValueError("ImageNette160 must provide exactly 10 classes")
 
     mapping_path = os.getenv("OPEN_INFERENCE_LABELS_PATH")
     if mapping_path:
@@ -116,14 +116,21 @@ def class_labels(
             index: f"__imagenet_class_{index}__"
             for index in range(MODEL_CLASSES)
         }
-        labels.update(enumerate(loader.classes))
+        labels.update(
+            {
+                loader.class_indices[label]: label
+                for label in loader.classes
+            }
+        )
 
     if any(not isinstance(label, str) or not label.strip() for label in labels.values()):
         raise ValueError("Labels must contain non-empty strings")
-    for index, expected_label in enumerate(loader.classes):
+    for expected_label in loader.classes:
+        index = loader.class_indices[expected_label]
         if labels[index].strip().casefold() != expected_label.strip().casefold():
             raise ValueError(
-                "The first 10 label indices must match the ImageNet10 class order"
+                "Label mapping must match ImageNette160 classes at their "
+                "ImageNet output indices"
             )
     return labels
 
@@ -146,7 +153,8 @@ def merge_dhcore_metrics(
             run_id,
             window_from=window_from,
             window_to=window_to,
-            metric_names=metric_names
+            metric_names=metric_names,
+            wait_seconds=15,
         )
         if not isinstance(dhcore_metrics, dict):
             raise ValueError("DHCore metrics response must be an object")
@@ -202,9 +210,12 @@ def benchmark_service(
             if metadata.get("outputs") != [expected_output]:
                 raise ValueError("Expected the YOLO output0 with 1000 FP32 class scores")
 
-            loader = ImageNet10ImageClassificationDataLoader(
-                local_path=os.getenv("IMAGENET10_CACHE_DIR", ".cache/imagenet10"),
-                split=os.getenv("IMAGENET10_SPLIT", "val"),
+            loader = ImageNette160ImageClassificationDataLoader(
+                local_path=os.getenv(
+                    "IMAGENETTE160_CACHE_DIR",
+                    ".cache/imagenette160",
+                ),
+                split=os.getenv("IMAGENETTE160_SPLIT", "val"),
                 max_samples=max_samples,
             )
             labels = class_labels(loader)
@@ -300,9 +311,9 @@ def main() -> None:
     if not isinstance(config, dict):
         raise ValueError("TVM deployment YAML must contain a mapping")
 
-    max_samples = int(os.getenv("IMAGENET10_MAX_SAMPLES", "12"))
+    max_samples = int(os.getenv("IMAGENETTE160_MAX_SAMPLES", "150"))
     if max_samples < 1:
-        raise ValueError("IMAGENET10_MAX_SAMPLES must be greater than zero")
+        raise ValueError("IMAGENETTE160_MAX_SAMPLES must be greater than zero")
     local_port = int(os.getenv("OPEN_INFERENCE_LOCAL_PORT", "8000"))
     use_port_forward = _environment_flag(
         "OPEN_INFERENCE_USE_PORT_FORWARD",

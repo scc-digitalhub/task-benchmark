@@ -46,16 +46,43 @@ class DHCoreMetricsManagerTests(unittest.TestCase):
             }],
         }]
         with self.mock_api_response(entries) as urlopen_mock:
-            def verify_wait_before_request(delay: int) -> None:
+            def verify_wait_before_request(delay: float) -> None:
                 self.assertEqual(delay, 5)
                 urlopen_mock.assert_not_called()
 
             self.sleep_mock.side_effect = verify_wait_before_request
-            result = DHCoreMetricsManager().collect_metrics("run-1")
+            result = DHCoreMetricsManager().collect_metrics(
+                "run-1",
+                wait_seconds=5,
+            )
 
         self.sleep_mock.assert_called_once_with(5)
         urlopen_mock.assert_called_once()
         self.assertEqual(result["service_id"], "run-1")
+
+    def test_does_not_wait_by_default(self) -> None:
+        entries = [{"id": "run-1", "metrics": [{
+            "name": "cpu",
+            "unit": "seconds",
+            "metrics": [{"timestamp": 10, "value": 0.5}],
+            "summary": [],
+        }]}]
+        with self.mock_api_response(entries) as urlopen_mock:
+            DHCoreMetricsManager().collect_metrics("run-1")
+
+        self.sleep_mock.assert_not_called()
+        urlopen_mock.assert_called_once()
+
+    def test_rejects_invalid_wait_seconds(self) -> None:
+        manager = DHCoreMetricsManager()
+        for wait_seconds in (True, "1"):
+            with self.subTest(wait_seconds=wait_seconds):
+                with self.assertRaises(TypeError):
+                    manager.collect_metrics("run-1", wait_seconds=wait_seconds)
+        for wait_seconds in (-1, float("nan"), float("inf")):
+            with self.subTest(wait_seconds=wait_seconds):
+                with self.assertRaises(ValueError):
+                    manager.collect_metrics("run-1", wait_seconds=wait_seconds)
 
     def test_converts_real_export(self) -> None:
         path = PROJECT_ROOT / "examples" / "json" / "dh_core_metrics.json"

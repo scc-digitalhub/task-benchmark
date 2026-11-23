@@ -109,6 +109,25 @@ The loader downloads ImageNet10 when the selected split is missing and defaults
 to its 12-image `val` split. It returns ImageNet class names such as `tench`;
 this tiny subset is for smoke tests, not accuracy benchmarking.
 
+For a larger YOLO26n-cls benchmark, use ImageNette160:
+
+```python
+from task_benchmark.impl.data_loader.image_classification import (
+    ImageNette160ImageClassificationDataLoader,
+)
+
+loader = ImageNette160ImageClassificationDataLoader(
+    ".cache/imagenette160",
+    max_samples=100,
+)
+image_id, image = next(loader)
+labels = loader.labels_for(image_id)
+```
+
+ImageNette160 downloads the 160px fast.ai dataset when needed and defaults to
+the `val` split. Its class names map to their ImageNet-1K output indices via
+`loader.class_indices`.
+
 ## Report output
 
 The report returned by `evaluate(...)` is a dictionary that includes:

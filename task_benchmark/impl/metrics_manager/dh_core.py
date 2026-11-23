@@ -48,9 +48,14 @@ class DHCoreMetricsManager(MetricsManager):
         window_from: int | None = None,
         window_to: int | None = None,
         metric_names: list[str] | None = None,
+        wait_seconds: float = 0,
     ) -> JSONValue:
         """Fetch and convert matching series, optionally filtering metric names."""
         self._validate_window(window_from, window_to)
+        if type(wait_seconds) not in (int, float):
+            raise TypeError("wait_seconds must be a non-negative finite number")
+        if not isfinite(wait_seconds) or wait_seconds < 0:
+            raise ValueError("wait_seconds must be a non-negative finite number")
         if not isinstance(service_id, str):
             raise TypeError("service_id must be a string")
         if not service_id.strip():
@@ -70,7 +75,8 @@ class DHCoreMetricsManager(MetricsManager):
                 "Authorization": f"Bearer {access_token}",
             },
         )
-        # TODO wait for the DHCore metrics to be available if necessary
+        if wait_seconds > 0:
+            time.sleep(wait_seconds)
         with urlopen(request, timeout=30) as response:
             entries = json.load(response)
         if not isinstance(entries, list):

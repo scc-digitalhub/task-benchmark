@@ -21,8 +21,9 @@ class MetricsManager(ABC):
         window_from: int | None = None,
         window_to: int | None = None,
         metric_names: list[str] | None = None,
+        wait_seconds: float = 0,
     ) -> JSONValue:
-        """Return measurements within optional time bounds and metric-name filter."""
+        """Return measurements, optionally delaying collection by wait_seconds."""
         raise NotImplementedError
 
     @staticmethod
