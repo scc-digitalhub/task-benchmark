@@ -21,6 +21,7 @@ import yaml
 
 logger = logging.getLogger(__name__)
 
+_TESTBED_DOMAIN = "ipcei-testbed.internal"
 _RUN_ID_PATTERN = re.compile(
     r"(?i)(?<![a-z0-9])([a-z0-9]{32}|[0-9a-f]{8}-[0-9a-f]{4}-"
     r"[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?![a-z0-9])"
@@ -157,8 +158,18 @@ class DHCoreDeployManager:
         )
 
     @staticmethod
-    def open_inference_base_url(service_url: str, served_name: str) -> str:
-        """Normalize a service URL to its Open Inference model metadata URL."""
+    def open_inference_base_url(
+        service_url: str,
+        served_name: str,
+        use_testbed: bool = False,
+    ) -> str:
+        """Normalize a service URL to its Open Inference model metadata URL.
+
+        When ``use_testbed`` is True, the host domain (everything after the first
+        label, e.g. ``digitalhub``) is replaced with ``ipcei-testbed.internal``.
+        """
+        if type(use_testbed) is not bool:
+            raise TypeError("use_testbed must be a bool")
         parsed_url = urlsplit(DHCoreDeployManager._add_http_scheme(service_url))
         if parsed_url.scheme not in {"http", "https"} or not parsed_url.netloc:
             raise ValueError("Service URL must use HTTP(S) and contain a host")
@@ -166,6 +177,12 @@ class DHCoreDeployManager:
             raise ValueError("Service URL must not contain a query or fragment")
         if not isinstance(served_name, str) or not served_name.strip():
             raise ValueError("served_name must not be empty")
+
+        if use_testbed:
+            netloc = f"{parsed_url.hostname}.{_TESTBED_DOMAIN}"
+            if parsed_url.port is not None:
+                netloc = f"{netloc}:{parsed_url.port}"
+            parsed_url = parsed_url._replace(netloc=netloc)
 
         path = parsed_url.path.rstrip("/")
         if path.endswith("/infer"):
@@ -191,13 +208,20 @@ class DHCoreDeployManager:
         served_name: str,
         local_port: int = 8080,
         use_port_forward: bool = True,
+        use_testbed: bool = False,
         timeout_seconds: float = 60.0,
     ) -> Generator[tuple[str, dict[str, Any]], None, None]:
-        """Yield an Open Inference metadata URL and its metadata, managing forwarding."""
+        """Yield an Open Inference metadata URL and its metadata, managing forwarding.
+
+        ``use_testbed`` only applies when ``use_port_forward`` is False, since a
+        port-forwarded service is always reached through localhost.
+        """
         if not isinstance(project, str) or not project.strip():
             raise ValueError("project must be a non-empty string")
         if type(use_port_forward) is not bool:
             raise TypeError("use_port_forward must be a bool")
+        if type(use_testbed) is not bool:
+            raise TypeError("use_testbed must be a bool")
         if use_port_forward and (
             type(local_port) is not int or not 1 <= local_port <= 65535
         ):
@@ -229,7 +253,11 @@ class DHCoreDeployManager:
                 yield base_url, metadata
             return
 
-        base_url = self.open_inference_base_url(service_url, served_name)
+        base_url = self.open_inference_base_url(
+            service_url,
+            served_name,
+            use_testbed=use_testbed,
+        )
         metadata = self._get_service_metadata(base_url)
         yield base_url, metadata
 

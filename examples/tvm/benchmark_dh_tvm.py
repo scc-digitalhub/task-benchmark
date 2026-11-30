@@ -184,7 +184,8 @@ def benchmark_service(
     served_name: str,
     max_samples: int,
     local_port: int,
-    use_port_forward: bool = True,
+    use_port_forward: bool = False,
+    use_testbed: bool = False,
 ) -> Path:
     run_id = deploy_manager.extract_run_id(service_url)
     try:
@@ -194,6 +195,7 @@ def benchmark_service(
             served_name=served_name,
             local_port=local_port,
             use_port_forward=use_port_forward,
+            use_testbed=use_testbed,
         ) as (base_url, metadata):
             expected_input = {
                 "name": "images",
@@ -257,7 +259,8 @@ def benchmark_deployments(
     config: dict[str, Any],
     max_samples: int,
     local_port: int,
-    use_port_forward: bool = True,
+    use_port_forward: bool = False,
+    use_testbed: bool = False,
 ) -> list[Path]:
     nodes = config.get("nodes")
     default_served_name = config.get("served_name")
@@ -299,13 +302,14 @@ def benchmark_deployments(
             max_samples=max_samples,
             local_port=local_port + index,
             use_port_forward=use_port_forward,
+            use_testbed=use_testbed,
         )
         metrics_paths.append(metrics_path)
     return metrics_paths
 
 
 def main() -> None:
-    config_path = Path(__file__).resolve().with_name("dev.yml")
+    config_path = Path(__file__).resolve().with_name("testbed.yml")
     with config_path.open(encoding="utf-8") as config_file:
         config = yaml.safe_load(config_file)
     if not isinstance(config, dict):
@@ -317,11 +321,15 @@ def main() -> None:
     local_port = int(os.getenv("OPEN_INFERENCE_LOCAL_PORT", "8000"))
     use_port_forward = _environment_flag(
         "OPEN_INFERENCE_USE_PORT_FORWARD",
-        default=True,
+        default=False,
+    )
+    use_testbed = _environment_flag(
+        "OPEN_INFERENCE_USE_TESTBED",
+        default=False,
     )
 
     deploy_manager = DHCoreDeployManager()
-    deployments = deploy_manager.deployTVM(config_path)
+    deployments = deploy_manager.deployTVM(config_path, timeout_seconds=100)
     if not deployments:
         raise RuntimeError("TVM deployment returned no services to benchmark")
     benchmark_deployments(
@@ -331,6 +339,7 @@ def main() -> None:
         max_samples,
         local_port,
         use_port_forward,
+        use_testbed,
     )
 
 

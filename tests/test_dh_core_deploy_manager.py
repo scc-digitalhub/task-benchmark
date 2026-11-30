@@ -43,6 +43,17 @@ class DHCoreDeployManagerTests(unittest.TestCase):
             "https://service.example/v2/models/model",
         )
 
+    def test_open_inference_base_url_uses_testbed_domain(self) -> None:
+        self.assertEqual(
+            DHCoreDeployManager.open_inference_base_url(
+                "s-tvmserve-xgo01hnq98485d2mwxo8i40.digitalhub:8080",
+                "yolo26n-cls",
+                use_testbed=True,
+            ),
+            "http://s-tvmserve-xgo01hnq98485d2mwxo8i40.ipcei-testbed.internal:8080"
+            "/v2/models/yolo26n-cls",
+        )
+
     def test_open_inference_service_directly_returns_endpoint_and_metadata(self) -> None:
         service_url = "https://service.example"
         metadata = {"name": "yolo26n-cls"}
@@ -60,6 +71,32 @@ class DHCoreDeployManagerTests(unittest.TestCase):
                 self.assertEqual(base_url, "https://service.example/v2/models/yolo26n-cls")
                 self.assertIs(returned_metadata, metadata)
 
+        port_forward.assert_not_called()
+
+    def test_open_inference_service_uses_testbed_url(self) -> None:
+        metadata = {"name": "yolo26n-cls"}
+        manager = DHCoreDeployManager()
+        with (
+            patch.object(
+                manager, "_get_service_metadata", return_value=metadata
+            ) as get_metadata,
+            patch.object(manager, "_port_forward") as port_forward,
+        ):
+            with manager.open_inference_service(
+                "s-tvmserve-xgo01hnq98485d2mwxo8i40.digitalhub:8080",
+                project="test-deploy",
+                served_name="yolo26n-cls",
+                use_port_forward=False,
+                use_testbed=True,
+            ) as (base_url, returned_metadata):
+                self.assertEqual(
+                    base_url,
+                    "http://s-tvmserve-xgo01hnq98485d2mwxo8i40"
+                    ".ipcei-testbed.internal:8080/v2/models/yolo26n-cls",
+                )
+                self.assertIs(returned_metadata, metadata)
+
+        get_metadata.assert_called_once_with(base_url)
         port_forward.assert_not_called()
 
     def test_open_inference_service_hides_forward_process_and_yields_endpoint(self) -> None:

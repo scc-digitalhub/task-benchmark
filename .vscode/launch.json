@@ -35,9 +35,11 @@
             "cwd": "${workspaceFolder}",
             "env": {
                 "PYTHONPATH": "${workspaceFolder}",
-                "OPEN_INFERENCE_LOCAL_PORT": "8000",
-                "OPEN_INFERENCE_USE_PORT_FORWARD": "true",
-                "DHCLI_HOME": "C:/Users/palan/Documents/Tools/dhcli"
+                "DHCLI_HOME": "C:/Users/palan/Documents/Tools/dhcli",
+                "OPEN_INFERENCE_USE_TESTBED": "true",
+                "OPEN_INFERENCE_USE_PORT_FORWARD": "false",
+                //"DHCORE_RESOURCE_METRICS_RUNS_URL": "https://core.dev.atlas.fbk.eu/api/v1/-/test-hf/resource_metrics/runs"
+                "DHCORE_RESOURCE_METRICS_RUNS_URL": "http://localhost:9090/api/v1/-/test-hf/resource_metrics/runs"
             }
         },
         {
