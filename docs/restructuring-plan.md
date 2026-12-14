@@ -12,11 +12,11 @@ implementation classes, with one complete local path:
 
 | Component | First implementation | Registry name |
 | --- | --- | --- |
-| Task | `image-classification` | `image-classification` |
-| Data loader | ImageNette 160 px and CIFAR-10, seeded and class-stratified | `imagenette160`, `cifar10` |
+| Task | `image-classification`; `automatic-speech-recognition` (alias `text-transcription`) | `image-classification`, `automatic-speech-recognition` |
+| Data loader | ImageNette 160 px and CIFAR-10, seeded and class-stratified; Hugging Face speech datasets | `imagenette160`, `cifar10`, `huggingface-asr` |
 | Model adapter | Task-level adapter built on `task-inference` schemas | `task-inference` |
 | Transport | In-process `task-inference` task | `local-task-inference` |
-| Evaluator | `top-k`, primary metric `top1_accuracy` | `top-k` |
+| Evaluator | `top-k`, primary metric `top1_accuracy`; `wer`, primary metric `wer`, normalisation as an option | `top-k`, `wer` |
 | Metrics manager | Local process, sampled with `psutil` | `local-process` |
 | Provisioner | Local, loads a `task-inference` task in process | `local` |
 | Orchestrator | Built-in scheduler with subprocess or in-process executor | `local` |
@@ -27,7 +27,8 @@ transport, and the `static` provisioner for an existing endpoint.
 
 Out of scope for this delivery, and listed in section 6: the DigitalHub and
 TVM provisioners, the `dhcore` and `prometheus` metrics managers, power
-metering, the speech-recognition task, and the platform orchestrators.
+metering, and the platform orchestrators. The speech-recognition task was
+added after the first delivery: see docs/text-transcription.md.
 
 ## 2. Package layout
 

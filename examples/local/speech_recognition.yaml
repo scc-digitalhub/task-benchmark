@@ -1,0 +1,57 @@
+# Speech recognition on LibriSpeech (dummy split) with Whisper run in process.
+#
+#   python -m pip install -e ".[text-transcription]"
+#   task-benchmark run examples/local/speech_recognition.yaml
+#   python examples/local/run_spec.py examples/local/speech_recognition.yaml
+#
+# The dataset (73 short English clips, about 9 MB) is downloaded on first use
+# to .cache/huggingface; the model is downloaded by task-inference.
+name: local-librispeech
+task: automatic-speech-recognition
+parameters:
+  language: en                # the language of the speech: a property of the benchmark
+
+dataset:
+  loader: huggingface-asr
+  source: hf-internal-testing/librispeech_asr_dummy
+  config: clean
+  split: validation
+  max_samples: 20
+  seed: 0
+
+models:
+  - name: whisper-tiny.en
+    source: openai/whisper-tiny.en
+    adapter: task-inference
+    adapter_options:
+      sample_rate: 16000      # what Whisper expects: other rates are resampled by the adapter
+      chunk_length_s: 30      # Whisper's window: longer audio is cut in pauses by the adapter
+      send_language: false    # English-only models reject a language hint
+
+targets:
+  - profile: local
+
+load:
+  warmup: 2
+  pattern: sequential
+
+evaluators:
+  - name: wer
+    normalizer: whisper-english   # numbers, spelling and contractions; see impl/evaluator/text_normalizers.py
+
+metrics:
+  collect: [cpu, memory]
+
+runtimes:
+  transformers:
+    provisioner: local
+    backend: transformers
+    device: cpu
+
+orchestrator:
+  kind: local
+  max_parallel: 1
+  executor: inline
+
+output:
+  dir: results

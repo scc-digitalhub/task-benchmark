@@ -110,14 +110,71 @@ class ImageClassificationCodec(TaskCodec):
         ]
 
 
-CODECS: Mapping[str, type[TaskCodec]] = {codec.task: codec for codec in (ImageClassificationCodec,)}
+class SpeechRecognitionCodec(TaskCodec):
+    """Audio in, transcript out; resampling and chunking are done here.
+
+    Adapter options:
+
+    - ``sample_rate`` (16000): the rate the model expects; audio at another
+      rate is resampled before it is sent;
+    - ``chunk_length_s`` (30): longer audio is cut, in pauses, into chunks of
+      at most this length, sent as one batch; their transcripts are joined.
+      ``0`` sends the audio whole;
+    - ``send_language`` (true): send the task's ``language`` to the model.
+      Set it to false for single-language models, such as the ``.en`` Whisper
+      models, which reject a language hint.
+    """
+
+    task = "automatic-speech-recognition"
+    input_names = ("audio",)
+
+    def __init__(self, adapter: TaskInferenceAdapter) -> None:
+        super().__init__(adapter)
+        options = adapter.options
+        self.sample_rate = int(options.get("sample_rate", 16000))
+        self.chunk_length_s = float(options.get("chunk_length_s", 30))
+        self.send_language = bool(options.get("send_language", True))
+        if self.sample_rate <= 0:
+            raise ValueError("sample_rate must be positive")
+
+    def chunks(self, input: Any) -> list[np.ndarray]:
+        from task_benchmark.impl.invoker.audio import resample, split_chunks
+
+        waveform = resample(np.asarray(input.waveform, dtype=np.float32), int(input.sampling_rate), self.sample_rate)
+        return split_chunks(waveform, self.sample_rate, self.chunk_length_s)
+
+    def build(self, input: Any) -> InferenceRequest:
+        from task_inference.tasks.audio.speech_recognition import ASRInput
+
+        from task_benchmark.impl.invoker.audio import to_pcm_bytes
+
+        parameters = self.adapter.parameters
+        language = parameters.get("language") if self.send_language else None
+        return ASRInput(
+            audio=[to_pcm_bytes(chunk) for chunk in self.chunks(input)],
+            sample_rate=self.sample_rate,
+            language=language,
+            return_timestamps=bool(parameters.get("return_timestamps", False)),
+        ).to_inference_request()
+
+    def parse(self, response: InferenceResponse) -> str:
+        from task_inference.tasks.audio.speech_recognition import ASROutput
+
+        output = ASROutput.from_inference_response(response)
+        return " ".join(text.strip() for text in output.texts if text and text.strip())
+
+
+CODECS: Mapping[str, type[TaskCodec]] = {
+    codec.task: codec for codec in (ImageClassificationCodec, SpeechRecognitionCodec)
+}
 
 
 class TaskInferenceAdapter(ModelAdapter[Any, Any]):
     """One generic adapter per task, for services built on ``task-inference``.
 
     Options: ``label_space``, the label space that label text is resolved in
-    (by default the dataset's).
+    (by default the dataset's); the task codecs take their own options, see
+    :class:`SpeechRecognitionCodec`.
     """
 
     tasks: ClassVar[frozenset[str]] = frozenset(CODECS)
@@ -138,7 +195,7 @@ class TaskInferenceAdapter(ModelAdapter[Any, Any]):
         if metadata.parameters is None:
             return
         accepted = {p.name for p in metadata.parameters}
-        unknown = sorted(set(self.parameters) - accepted)
+        unknown = sorted(name for name, value in self.parameters.items() if value is not None and name not in accepted)
         if unknown:
             raise ValueError(
                 f"The model does not accept the parameters {', '.join(unknown)}; "

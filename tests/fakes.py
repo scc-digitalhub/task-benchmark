@@ -268,3 +268,24 @@ def fake_task_inference_factory(*, task: str, model_name: str, **params: Any) ->
 
     record("factory", task, model_name, params)
     return Task()
+
+
+#: Requests seen by the fake speech recognition task: (chunks, sample_rate, language, samples per chunk).
+ASR_CALLS: list[tuple[int, int, str | None, list[int]]] = []
+
+
+def fake_asr_factory(*, task: str, model_name: str, **params: Any) -> Any:
+    """A ``factory`` for the local provisioner: a speech recognition task without a model.
+
+    The first chunk of every request is transcribed as "hello world", later
+    chunks as "again".
+    """
+    from task_inference.tasks.audio.speech_recognition import ASRInput, ASROutput, ASRTask
+
+    class Task(ASRTask):
+        def process(self, inputs: ASRInput) -> ASROutput:
+            ASR_CALLS.append((len(inputs.audio), inputs.sample_rate, inputs.language, [len(a) // 4 for a in inputs.audio]))
+            return ASROutput(texts=["hello world"] + ["again"] * (len(inputs.audio) - 1))
+
+    record("factory", task, model_name, params)
+    return Task()

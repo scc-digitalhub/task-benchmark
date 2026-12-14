@@ -1,4 +1,110 @@
-# Text Transcription
+# Speech Recognition (Text Transcription)
+
+The task is registered as `automatic-speech-recognition`, the name used by
+`task-inference`; `text-transcription` remains an alias. It consumes a mono
+waveform and returns the transcript.
+
+## Quick start
+
+```powershell
+python -m pip install -e ".[text-transcription]"
+task-benchmark run examples/local/speech_recognition.yaml
+```
+
+The spec runs `openai/whisper-tiny.en` in process on 20 clips of
+`hf-internal-testing/librispeech_asr_dummy` (configuration `clean`, split
+`validation`). On a laptop CPU this gives a `wer` of about 0.10 and a
+real-time factor of about 0.24.
+
+## Components
+
+| Kind | Name | Role |
+| --- | --- | --- |
+| Task | `automatic-speech-recognition` | Parameters `language` and `return_timestamps`; work unit: one second of audio |
+| Data loader | `huggingface-asr` | A Hub dataset with an audio and a transcript column |
+| Model adapter | `task-inference` | Builds `ASRInput` requests; resamples and chunks the audio |
+| Evaluator | `wer` | Word and character error rates, after an explicit text normalisation |
+
+The transport (`local-task-inference` for a local deployment,
+`open-inference-http` for a service) and the provisioner are those of every
+task.
+
+### Language: a task parameter
+
+`language` (such as `en` or `it`) states the language of the speech. It is a
+property of the benchmark, not of a model, so every model of a campaign gets
+the same value:
+
+- the adapter sends it to the model as a hint, so a multilingual model neither
+  guesses the language nor translates. Single-language models, such as the
+  `.en` Whisper models, reject a hint: set the adapter option
+  `send_language: false` for them;
+- the `wer` evaluator refuses a normalisation meant for another language,
+  such as `whisper-english` with `language: it`.
+
+`null` (the default) leaves the language to the model.
+
+### Resampling and chunking: the adapter
+
+The loader decodes the audio (SoundFile, averaged to mono) and yields it at
+its original rate: it does no model-specific work. The adapter prepares it
+for the model, with these options:
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `sample_rate` | 16000 | The rate the model expects; other rates are resampled (SciPy, polyphase filter) |
+| `chunk_length_s` | 30 | Longer audio is cut into chunks of at most this length, sent as one batch; the transcripts are joined. `0` sends the audio whole |
+| `send_language` | `true` | Send the task `language` to the model |
+
+Each cut falls at the quietest 20 ms frame among the last 2 seconds of a
+chunk, so that it lands in a pause rather than in a word. The chunks cover the
+audio exactly, without overlap. Resampling and chunking happen in
+`preprocess`, so they are timed apart from the request.
+
+### Normalisation: an evaluator option
+
+Word error rate depends on the normalisation as much as on the model. The
+policy is therefore an explicit option of the evaluator, and every result
+records it, defaults included, under `run.evaluators`:
+
+```yaml
+evaluators:
+  - name: wer
+    normalizer: whisper-english
+```
+
+| Policy | Effect |
+| --- | --- |
+| `none` | Whitespace only: case and punctuation count as errors |
+| `basic` (default) | NFKC, lower case, apostrophes removed, other punctuation and symbols replaced by spaces |
+| `whisper-basic` | Whisper's language-independent normaliser: also removes bracketed text and diacritics |
+| `whisper-english` | Whisper's English normaliser: numbers as digits, British to American spelling, contractions expanded. English only; the spelling map comes from `normalizer.json` of `spelling_source` (`openai/whisper-tiny.en`) |
+| `package.module:callable` | Any function from text to text |
+
+Two results are comparable only when their normalisations are the same.
+
+### Metrics
+
+All lower is better.
+
+| Metric | Meaning |
+| --- | --- |
+| `wer` (primary) | Total word errors over total reference words (corpus WER) |
+| `cer` | The same on characters, spaces included |
+| `mean_sample_wer` | Mean of per-clip WER: weights short clips as much as long ones |
+| `substitution_rate`, `deletion_rate`, `insertion_rate` | The three parts of `wer`. A high insertion rate points to hallucinated text, for example on silence; a high deletion rate to truncated audio |
+
+The real-time factor is `time_per_unit` in the result, in `s/audio_second`:
+request time per second of audio. Above 1, one live stream cannot be
+followed. `work_rate` is its inverse over the run, in audio seconds per
+second.
+
+---
+
+# Previous interface (legacy)
+
+The rest of this page describes the previous contract, kept under
+`task_benchmark.legacy` for one release.
 
 This task follows the same DataLoader -> Invoker -> Evaluator pattern as image
 classification, but consumes audio and returns transcription text.

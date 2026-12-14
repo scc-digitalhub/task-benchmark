@@ -55,11 +55,11 @@ combination of models, runtimes, targets and load settings is a case.
 
 | Kind | Names |
 | --- | --- |
-| Task | `image-classification` |
-| Data loader | `imagenette160`, `cifar10` (from the Hugging Face cache), `image-folder` |
-| Model adapter | `task-inference` (task level) |
+| Task | `image-classification`, `automatic-speech-recognition` (alias `text-transcription`) |
+| Data loader | `imagenette160`, `cifar10` (from the Hugging Face cache), `image-folder`, `huggingface-asr` |
+| Model adapter | `task-inference` (task level; resamples and chunks audio for speech recognition) |
 | Transport | `local-task-inference`, `open-inference-http` |
-| Evaluator | `top-k` (`top1_accuracy`, `top5_accuracy`, `unmapped_label_rate`) |
+| Evaluator | `top-k` (`top1_accuracy`, `top5_accuracy`, `unmapped_label_rate`); `wer` (`wer`, `cer`, `mean_sample_wer`, substitution, deletion and insertion rates), with the text normalisation as an option |
 | Metrics manager | `local-process` |
 | Provisioner | `local`, `static` |
 | Orchestrator | `local` |

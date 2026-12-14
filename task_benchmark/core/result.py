@@ -161,6 +161,8 @@ class RunResult:
     response_bytes_mean: float | None = None
     warnings: Sequence[str] = ()
     series: Mapping[str, Any] | None = None
+    #: Settings of each evaluator, by evaluator name: what the quality metrics depend on.
+    evaluators: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
 
     @property
     def windows(self) -> list[tuple[float, float]]:
@@ -172,6 +174,7 @@ class RunResult:
             "requests": self.requests,
             "scored_samples": self.scored_samples,
             "quality": {name: value.to_dict() for name, value in self.quality.items()},
+            "evaluators": {name: dict(settings) for name, settings in self.evaluators.items()},
             "latency": {name: stats.to_dict() for name, stats in self.latency.items()},
             "time_per_unit": dict(self.time_per_unit),
             "throughput": self.throughput,
@@ -230,6 +233,7 @@ class RunResult:
             response_bytes_mean=data.get("response_bytes_mean"),
             warnings=tuple(data.get("warnings", ())),
             series=data.get("series"),
+            evaluators=data.get("evaluators", {}),
         )
 
 

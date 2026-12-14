@@ -63,6 +63,8 @@ class Evaluator(ABC, Generic[PredT, RefT]):
     samples are not passed to ``update``.
     """
 
+    #: Name in the result; by default the class name.
+    name: ClassVar[str] = ""
     tasks: ClassVar[frozenset[str]] = frozenset()
     metrics: ClassVar[tuple[MetricSpec, ...]] = ()
 
@@ -70,6 +72,15 @@ class Evaluator(ABC, Generic[PredT, RefT]):
         self.dataset = dataset
         self.parameters = dict(parameters or {})
         self.options = dict(options)
+
+    def settings(self) -> Mapping[str, Any]:
+        """Configuration the metrics depend on, recorded in the result.
+
+        Defaults included: a result must say, for example, which text
+        normalisation a word error rate was computed with, even when the spec
+        did not name one.
+        """
+        return {}
 
     @abstractmethod
     def update(self, sample: Sample[Any, RefT], prediction: PredT) -> None:

@@ -115,6 +115,11 @@
                 }
               }
             },
+            "evaluators": {
+              "description": "Settings of each evaluator, by evaluator name, such as the text normalisation of wer",
+              "type": "object",
+              "additionalProperties": {"type": "object"}
+            },
             "latency": {
               "type": "object",
               "additionalProperties": {

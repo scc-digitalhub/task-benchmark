@@ -436,6 +436,7 @@ class BenchmarkManager:
                 "end_to_end": [[r.timestamp, r.timings["end_to_end"]] for r in records],
             }
 
+        evaluator_settings = self._evaluator_settings(warnings)
         return RunResult(
             task=self.task.name,
             requests=attempted,
@@ -466,7 +467,18 @@ class BenchmarkManager:
             response_bytes_mean=sum(response_sizes) / len(response_sizes) if response_sizes else None,
             warnings=tuple(warnings),
             series=series,
+            evaluators=evaluator_settings,
         )
+
+    def _evaluator_settings(self, warnings: list[str]) -> dict[str, dict[str, Any]]:
+        settings: dict[str, dict[str, Any]] = {}
+        for evaluator in self.evaluators:
+            name = evaluator.name or type(evaluator).__name__
+            try:
+                settings[name] = dict(evaluator.settings())
+            except Exception as exc:  # noqa: BLE001 - the metrics stay valid
+                warnings.append(f"Evaluator {name} failed to report its settings: {exc}")
+        return settings
 
     def _runtime_metrics(
         self,

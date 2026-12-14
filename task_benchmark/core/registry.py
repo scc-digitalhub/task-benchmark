@@ -52,9 +52,11 @@ _IMPL = "task_benchmark.impl"
 _TABLES: dict[str, dict[str, Entry]] = {
     "task": {
         "image-classification": Entry(f"{_IMPL}.tasks.image_classification:IMAGE_CLASSIFICATION"),
+        "automatic-speech-recognition": Entry(f"{_IMPL}.tasks.speech_recognition:AUTOMATIC_SPEECH_RECOGNITION"),
     },
     "data_loader": {
         "cifar10": Entry(f"{_IMPL}.data_loader.cifar10:Cifar10DataLoader", "huggingface"),
+        "huggingface-asr": Entry(f"{_IMPL}.data_loader.huggingface_asr:HuggingFaceASRDataLoader", "text-transcription"),
         "image-folder": Entry(f"{_IMPL}.data_loader.image_folder:ImageFolderDataLoader"),
         "imagenette160": Entry(f"{_IMPL}.data_loader.imagenette160:ImageNette160DataLoader"),
     },
@@ -68,6 +70,7 @@ _TABLES: dict[str, dict[str, Entry]] = {
     "invoker": {},
     "evaluator": {
         "top-k": Entry(f"{_IMPL}.evaluator.top_k:TopKEvaluator"),
+        "wer": Entry(f"{_IMPL}.evaluator.wer:WEREvaluator"),
     },
     "metrics_manager": {
         "local-process": Entry(f"{_IMPL}.metrics_manager.local_process:LocalProcessMetricsManager"),
@@ -89,7 +92,7 @@ _TABLES: dict[str, dict[str, Entry]] = {
 }
 
 #: Older task names that still resolve.
-_TASK_ALIASES: dict[str, str] = {}
+_TASK_ALIASES: dict[str, str] = {"text-transcription": "automatic-speech-recognition"}
 
 #: The transport used when a case names none, by deployment protocol.
 DEFAULT_TRANSPORTS: Mapping[str, str] = {

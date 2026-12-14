@@ -28,6 +28,7 @@ class TopKEvaluator(Evaluator[Sequence[ScoredLabel], Any]):
     for a meaningful ``top5_accuracy``.
     """
 
+    name: ClassVar[str] = "top-k"
     tasks: ClassVar[frozenset[str]] = frozenset(
         {"image-classification", "zero-shot-image-classification", "audio-classification"}
     )
