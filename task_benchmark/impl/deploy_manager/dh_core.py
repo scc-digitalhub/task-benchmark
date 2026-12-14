@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import tempfile
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Generator, TextIO
@@ -651,18 +651,30 @@ class DHCoreDeployManager:
                     return model_reference
         return None
 
-    @staticmethod
-    def _model_reference(data: Any) -> str | None:
+    _MODEL_REFERENCE_KEYS = ("so_model", "so_model_path")
+
+    @classmethod
+    def _model_reference(cls, data: Any) -> str | None:
         if isinstance(data, Mapping):
-            model_reference = data.get("so_model")
-        else:
-            model_reference = getattr(data, "so_model", None)
-            if not isinstance(model_reference, str):
-                to_dict = getattr(data, "to_dict", None)
-                if callable(to_dict):
-                    model_data = to_dict()
-                    if isinstance(model_data, Mapping):
-                        model_reference = model_data.get("so_model")
-        if isinstance(model_reference, str) and model_reference.strip():
-            return model_reference.strip()
+            return cls._first_model_reference(data.get)
+
+        model_reference = cls._first_model_reference(
+            lambda key: getattr(data, key, None)
+        )
+        if model_reference:
+            return model_reference
+
+        to_dict = getattr(data, "to_dict", None)
+        if callable(to_dict):
+            model_data = to_dict()
+            if isinstance(model_data, Mapping):
+                return cls._first_model_reference(model_data.get)
+        return None
+
+    @classmethod
+    def _first_model_reference(cls, lookup: Callable[[str], Any]) -> str | None:
+        for key in cls._MODEL_REFERENCE_KEYS:
+            value = lookup(key)
+            if isinstance(value, str) and value.strip():
+                return value.strip()
         return None

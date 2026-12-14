@@ -153,9 +153,10 @@ def merge_dhcore_metrics(
 def main() -> None:
     base_url = os.getenv(
         "OPEN_INFERENCE_BASE_URL",
-        "http://localhost:54978/v2/models/yolo26n-cls",
+        "http://localhost:55439/v2/models/yolo26n-cls",
+        #"http://s-tvmserve-9e246bcddf604bbdac7454e3f780de9b.digitalhub.ipcei-testbed.internal:8080/v2/models/yolo26n-cls"
     ).rstrip("/").removesuffix("/infer")
-    run_id = os.getenv("DHCORE_RUN_ID", "e099f9f4b3584985ae19b6d5a4746ec6")
+    run_id = os.getenv("DHCORE_RUN_ID", "cbe0097faab5492895f218158d367747")
     if not run_id or not run_id.strip():
         raise RuntimeError("DHCORE_RUN_ID must be set to the DigitalHub run ID")
     run_id = run_id.strip()
@@ -204,6 +205,7 @@ def main() -> None:
         ).run_benchmark()
         metric_names = ["cpu", "memory"]
         metrics = merge_dhcore_metrics(benchmark_metrics, run_id, metric_names)
+        #metrics = benchmark_metrics
         print(json.dumps(metrics, indent=2))
         metrics_path = save_metrics(metrics)
         print(f"Metrics saved to: {metrics_path}")

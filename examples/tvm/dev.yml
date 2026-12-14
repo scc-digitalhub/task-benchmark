@@ -1,6 +1,6 @@
 project: test-deploy
 function: yolo26n-cls
-model: store://test-deploy/model/onnx/yolo26n-cls:uynbqn9uoqc86c54mwlza2yn
+model: store://test-deploy/model/onnx/yolo26n-cls:b5n5ia972ei5ca7dmx7kz8iq
 served_name: yolo26n-cls
 build-resources:
   cpu: 1
