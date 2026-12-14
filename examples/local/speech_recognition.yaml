@@ -27,6 +27,13 @@ models:
       sample_rate: 16000      # what Whisper expects: other rates are resampled by the adapter
       chunk_length_s: 30      # Whisper's window: longer audio is cut in pauses by the adapter
       send_language: false    # English-only models reject a language hint
+  - name: wav2vec2-base-960h
+    source: facebook/wav2vec2-base-960h
+    adapter: task-inference
+    adapter_options:
+      sample_rate: 16000      # wav2vec2 also expects 16 kHz
+      chunk_length_s: 30
+      send_language: false    # CTC models do not take generate_kwargs
 
 targets:
   - profile: local
