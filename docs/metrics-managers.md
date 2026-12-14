@@ -33,7 +33,7 @@ The mock reads a fixed response from a JSON file at construction time:
 ```python
 import json
 
-from task_benchmark.impl.metrics_manager import MockupMetricsManager
+from task_benchmark.legacy.metrics_manager import MockupMetricsManager
 
 manager = MockupMetricsManager("examples/json/metrics.json")
 metrics = manager.collect_metrics("my-pod-or-service")
@@ -63,7 +63,7 @@ response must be a list of entries in the same format as
 `examples/json/dh_core_metrics.json`:
 
 ```python
-from task_benchmark.impl.metrics_manager import DHCoreMetricsManager
+from task_benchmark.legacy.metrics_manager import DHCoreMetricsManager
 
 manager = DHCoreMetricsManager()
 metrics = manager.collect_metrics("949c8a888235496f875a1992bab1b32b")  # run_id

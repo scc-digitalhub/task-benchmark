@@ -1,0 +1,16 @@
+{
+"name": "cifar10",
+"source": "CIFAR-10 class names in the order of uoft-cs/cifar10 (ClassLabel names); comma-separated synonyms are aliases",
+"classes": [
+"airplane, aeroplane, plane",
+"automobile, car",
+"bird",
+"cat",
+"deer",
+"dog",
+"frog",
+"horse",
+"ship",
+"truck"
+]
+}

@@ -4,13 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "task-benchmark"
-version = "0.1.0"
-description = "Image classification benchmark function for Digital Hub"
+version = "0.2.0"
+description = "Task-based benchmarks of machine-learning models on hardware profiles, locally or in DigitalHub"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
 authors = [{ name = "DSLab - Fondazione Bruno Kessler" }]
 dependencies = [
+	"numpy>=1.24",
+	"pyyaml>=6",
 	"pillow",
 	"psutil",
 	"task-inference",
@@ -29,6 +31,7 @@ huggingface = [
 ]
 test = [
 	"jsonschema>=4",
+	"pytest>=7",
 ]
 text-transcription = [
 	"datasets",
@@ -37,7 +40,13 @@ text-transcription = [
 	"jiwer>=4",
 ]
 
+[project.scripts]
+task-benchmark = "task_benchmark.cli:main"
+
 [tool.setuptools]
+
+[tool.setuptools.package-data]
+"task_benchmark.core.label_spaces" = ["*.json"]
 
 [tool.setuptools.packages.find]
 where = ["."]

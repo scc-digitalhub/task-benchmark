@@ -2,6 +2,4 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-from .base_invoker import Invoker
-
-__all__ = ["Invoker"]
+"""Model adapters and transports: task-inference, local-task-inference, open-inference-http."""

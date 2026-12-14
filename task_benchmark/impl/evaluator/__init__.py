@@ -2,6 +2,4 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-from .base_evaluator import Evaluator
-
-__all__ = ["Evaluator"]
+"""Evaluators: top-k."""

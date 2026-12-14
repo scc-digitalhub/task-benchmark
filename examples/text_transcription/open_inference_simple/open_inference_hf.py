@@ -3,15 +3,15 @@ from __future__ import annotations
 import json
 import os
 
-from task_benchmark import BenchmarkManager
-from task_benchmark.impl.data_loader.text_transcription import (
+from task_benchmark.legacy import BenchmarkManager
+from task_benchmark.legacy.data_loader.text_transcription import (
     HuggingFaceTextTranscriptionDataLoader,
 )
-from task_benchmark.impl.evaluator.text_transcription import WordErrorRateEvaluator
-from task_benchmark.impl.invoker.text_transcription import (
+from task_benchmark.legacy.evaluator.text_transcription import WordErrorRateEvaluator
+from task_benchmark.legacy.invoker.text_transcription import (
     OpenInferenceTextTranscriptionInvoker,
 )
-from task_benchmark.impl.metrics_manager.base_metrics_manager import JSONValue
+from task_benchmark.legacy.metrics_manager.base_metrics_manager import JSONValue
 
 
 def main() -> JSONValue:

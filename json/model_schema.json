@@ -2,7 +2,12 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Model Configuration Schema",
   "type": "object",
-  "required": ["type", "task", "testDataset", "testbed"],
+  "required": [
+    "type",
+    "task",
+    "testDataset",
+    "testbed"
+  ],
   "properties": {
     "type": {
       "type": "string",
@@ -21,7 +26,17 @@
       "description": "List of testbed configurations",
       "items": {
         "type": "object",
-        "required": ["profile", "target", "service", "params", "resources", "avgInferenceTime", "avgThroughput", "avgInputSize", "avgMemory", "avgConsumption", "avgAccuracy"],
+        "required": [
+          "profile",
+          "target",
+          "service",
+          "params",
+          "resources",
+          "avgInferenceTime",
+          "avgThroughput",
+          "avgInputSize",
+          "avgMemory"
+        ],
         "properties": {
           "profile": {
             "type": "string",
@@ -61,15 +76,66 @@
           },
           "avgConsumption": {
             "type": "string",
-            "description": "Average power consumption (e.g., '50W')"
+            "description": "Average power consumption (e.g., '50W'); left out when no power metric was collected"
           },
           "avgAccuracy": {
             "type": "number",
-            "description": "Average accuracy (e.g., 0.89)"
+            "description": "Primary quality metric when it is a share where higher is better (e.g., 0.89); left out otherwise"
+          },
+          "quality": {
+            "type": "object",
+            "description": "The primary quality metric of the task",
+            "required": [
+              "name",
+              "value"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "value": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "unit": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "higher_is_better": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "interval": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "n": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false
           }
         },
         "additionalProperties": false
       }
+    },
+    "schemaVersion": {
+      "type": "string",
+      "description": "Version of the document (e.g., '2.0')"
     }
   },
   "additionalProperties": false

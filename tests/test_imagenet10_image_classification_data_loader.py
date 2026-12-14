@@ -15,7 +15,7 @@ from PIL import Image
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-IMPL_DIR = PROJECT_ROOT / "task_benchmark" / "impl"
+IMPL_DIR = PROJECT_ROOT / "task_benchmark" / "legacy"
 DATA_LOADER_DIR = IMPL_DIR / "data_loader"
 IMAGE_CLASSIFICATION_DIR = DATA_LOADER_DIR / "image_classification"
 SYNSETS = (
@@ -35,9 +35,9 @@ SYNSETS = (
 def load_imagenet10_data_loader():
     package_paths = {
         "task_benchmark": PROJECT_ROOT / "task_benchmark",
-        "task_benchmark.impl": IMPL_DIR,
-        "task_benchmark.impl.data_loader": DATA_LOADER_DIR,
-        "task_benchmark.impl.data_loader.image_classification": (
+        "task_benchmark.legacy": IMPL_DIR,
+        "task_benchmark.legacy.data_loader": DATA_LOADER_DIR,
+        "task_benchmark.legacy.data_loader.image_classification": (
             IMAGE_CLASSIFICATION_DIR
         ),
     }
@@ -47,13 +47,13 @@ def load_imagenet10_data_loader():
         package_module.__path__ = [str(package_path)]
         package_modules[package_name] = package_module
 
-    base_module_name = "task_benchmark.impl.data_loader.data_loader"
+    base_module_name = "task_benchmark.legacy.data_loader.data_loader"
     base_spec = importlib.util.spec_from_file_location(
         base_module_name,
         DATA_LOADER_DIR / "data_loader.py",
     )
     image_base_name = (
-        "task_benchmark.impl.data_loader.image_classification.base_data_loader"
+        "task_benchmark.legacy.data_loader.image_classification.base_data_loader"
     )
     image_base_spec = importlib.util.spec_from_file_location(
         image_base_name,

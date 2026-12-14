@@ -8,8 +8,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from task_benchmark.impl.deploy_manager import DHCoreDeployManager
-from task_benchmark.impl.deploy_manager import dh_core
+from task_benchmark.legacy.deploy_manager import DHCoreDeployManager
+from task_benchmark.legacy.deploy_manager import dh_core
 import yaml
 
 

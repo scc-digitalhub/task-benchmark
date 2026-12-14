@@ -1,0 +1,51 @@
+# Image classification on CIFAR-10 with a model run in process.
+#
+#   task-benchmark run examples/local/cifar10.yaml
+#   python examples/local/run_spec.py examples/local/cifar10.yaml
+#
+# Paths are relative to the working directory. The test split is exported on
+# first use from the Hugging Face cache (.cache/huggingface/uoft-cs___cifar10)
+# to .cache/cifar10/test/<class>/; it is downloaded first if not in the cache.
+name: local-cifar10
+task: image-classification
+parameters: {top_k: 5}
+
+dataset:
+  loader: cifar10
+  source: .cache/cifar10
+  split: test
+  max_samples: 100            # seeded and class-stratified: 10 per class
+  seed: 0
+  hf_cache: .cache/huggingface
+
+models:
+  - name: vit-cifar10
+    source: aaraki/vit-base-patch16-224-in21k-finetuned-cifar10
+    format: pytorch
+    adapter: task-inference   # task level: the model does its own preprocessing
+
+targets:
+  - profile: local
+
+load:
+  warmup: 5
+  pattern: sequential
+
+evaluators: [top-k]
+
+metrics:
+  collect: [cpu, memory]
+
+runtimes:
+  transformers:
+    provisioner: local
+    backend: transformers
+    device: cpu
+
+orchestrator:
+  kind: local
+  max_parallel: 1
+  executor: inline
+
+output:
+  dir: results

@@ -1,195 +1,105 @@
 # task-benchmark
 
-`task-benchmark` is a lightweight benchmarking library for evaluating ML task implementations behind a unified API.
+`task-benchmark` evaluates machine-learning models on hardware profiles. A
+benchmark is defined by a **task**, such as image classification, so that
+different models doing the same task are measured the same way: how good the
+answers are, how fast they come, and what the service consumes.
 
-Current built-in scope:
-- Tasks: `image-classification`, more to be added
-- Built-in implementations: `task-inference`, `open-inference`
+The target design is in [docs/framework-design.md](docs/framework-design.md),
+the milestones in [docs/roadmap.md](docs/roadmap.md), and the current
+restructuring in [docs/restructuring-plan.md](docs/restructuring-plan.md).
 
+## Quick start
 
+```bash
+pip install -e ".[test]"
+task-benchmark run examples/local/image_classification.yaml
+```
 
-## Base usage
+The example classifies 100 ImageNette images with `microsoft/resnet-18`, run in
+process through [task-inference](https://github.com/scc-digitalhub/task-inference).
+The dataset and the model are downloaded on first use. Results go to
+`results/local-imagenette/`:
 
+```text
+campaign.json            spec snapshot, orchestrator handle, case index
+cases/<case-id>.json     one result per case (json/result_schema.json)
+reports/results.csv      one row per case
+reports/model-<name>.json   input of the deployment indicator (json/model_schema.json)
+reports/comparison.md    the same figures, for people
+```
+
+Running the spec again resumes: finished cases are not repeated. Other
+commands: `task-benchmark cases <spec>` lists the cases and their status,
+`report <spec>` rewrites the reports, `cleanup <spec>` stops services left by
+interrupted cases. Use `--retry-failed`, `--no-resume`, `--case <id>` and
+`--executor inline|subprocess` with `run`.
+
+## Concepts
+
+| Concept | Meaning |
+| --- | --- |
+| Task | Fixed input, reference and prediction types, default evaluators, primary metric |
+| DataLoader | Prepares a dataset and yields `Sample`s carrying their ground truth |
+| Invoker | One execution: a model adapter (request and prediction) plus a transport |
+| Evaluator | Takes in predictions one by one, computes quality metrics at the end |
+| MetricsManager | Runtime metrics of the measured service: CPU, memory, power, ... |
+| Provisioner | Prepares, deploys and tears down a model on a target |
+| Orchestrator | Runs the cases of a campaign: order, parallelism, device exclusivity |
+
+A **case** is one model, served by one runtime, on one target, with one
+dataset and one load setting. A **spec** file describes a campaign: every
+combination of models, runtimes, targets and load settings is a case.
+
+## Built-in components
+
+| Kind | Names |
+| --- | --- |
+| Task | `image-classification` |
+| Data loader | `imagenette160`, `cifar10` (from the Hugging Face cache), `image-folder` |
+| Model adapter | `task-inference` (task level) |
+| Transport | `local-task-inference`, `open-inference-http` |
+| Evaluator | `top-k` (`top1_accuracy`, `top5_accuracy`, `unmapped_label_rate`) |
+| Metrics manager | `local-process` |
+| Provisioner | `local`, `static` |
+| Orchestrator | `local` |
+
+Wherever a spec expects a name, an import path `package.module:Class` is
+accepted too, so components outside this package need no registration.
+
+## Running one case from Python
 
 ```python
-from task_benchmark import evaluate
-from task_benchmark.tasks.image_classification import ImageClassificationDataObject
+from task_benchmark.core.deployment import Target
+from task_benchmark.core.runner import BenchmarkCase, DatasetSpec, ModelSpec, RuntimeSpec, run_case
 
-data_object = ImageClassificationDataObject(
-    images_path=["/path/to/img1.jpg", "/path/to/img2.jpg"],
-    labels=["tench", "goldfish"],
-)
-
-report = evaluate(
+case = BenchmarkCase(
+    campaign="example",
     task="image-classification",
-    implementation="task-inference",
-    data_object=data_object,
-    model_name="google/vit-base-patch16-224",
-    device="cpu",
+    parameters={"top_k": 5},
+    model=ModelSpec(name="resnet-18", source="microsoft/resnet-18", adapter="task-inference"),
+    runtime=RuntimeSpec(name="transformers", provisioner="local"),
+    target=Target(profile="local"),
+    dataset=DatasetSpec(loader="imagenette160", source=".cache/imagenette160", split="val", max_samples=50),
 )
+result = run_case(case, case.runtime.create_provisioner())
+print(result.status, result.run.quality["top1_accuracy"])
 ```
 
-### Parameters
+`run_case` never raises for a failed case: the result says which phase failed
+and why, and the deployment is torn down on every exit.
 
-Required:
-- `task`: task name (currently supported: `image-classification`, `audio-classification`)
-- `implementation`: implementation name (for example `task-inference` or a custom one)
-- `data_object`: task-specific input data object
+## Previous interface
 
-Optional common:
-- `profile`: default `"default"`
-- `report_path`: save JSON report to disk
-- `device`: execution device (for example `cpu` or `cuda`)
-
-Task/implementation-specific kwargs (an example for image classification):
-- `model_name`: model id for `task-inference` or the model endpoint name for `open-inference`
-- `model_params`: extra constructor parameters for `task-inference`, or `base_url` and optional `timeout` for `open-inference`
-- `batch_size`: batch size (default `8`)
-- `implementation_import_path`: optional module path to import before lookup (used to trigger self-registration for external implementations)
-
-The `open-inference` image-classification implementation sends batches to an OpenInference v2 HTTP server. Pass the server model name as `model_name` and configure the endpoint with `model_params`:
-
-```python
-report = evaluate(
-    task="image-classification",
-    implementation="open-inference",
-    data_object=data_object,
-    model_name="google/vit-base-patch16-224",
-    model_params={"base_url": "http://localhost:8080", "timeout": 60},
-)
-```
-
-The same `open-inference` implementation name supports audio classification.
-Its client sends raw float32 PCM bytes and the data object's `sample_rate` to
-the server. Self-contained image and audio server examples are listed in
-[examples/README.md](examples/README.md).
-
-For example, pass a backend-specific model option through `model_params`:
-
-```python
-report = evaluate(
-    task="image-classification",
-    implementation="task-inference",
-    data_object=data_object,
-    model_name="google/vit-base-patch16-224",
-    device="cpu",
-    model_params={"revision": "main"},
-)
-```
-
-## Input format (an example for image-classification)
-
-The image-classification task expects a data object with:
-- `images_path`: list of image file paths
-- `labels`: list of ground-truth labels (same length as `images_path`)
-
-Example:
-
-```python
-ImageClassificationDataObject(
-    images_path=["/data/images/img1.jpg", "/data/images/img2.jpg"],
-    labels=["tench", "goldfish"],
-)
-```
-
-For a tiny YOLO26n-cls-compatible smoke-test dataset, use the 24-image
-ImageNet10 subset:
-
-```python
-from task_benchmark.impl.data_loader.image_classification import (
-    ImageNet10ImageClassificationDataLoader,
-)
-
-loader = ImageNet10ImageClassificationDataLoader(".cache/imagenet10")
-image_id, image = next(loader)
-labels = loader.labels_for(image_id)
-```
-
-The loader downloads ImageNet10 when the selected split is missing and defaults
-to its 12-image `val` split. It returns ImageNet class names such as `tench`;
-this tiny subset is for smoke tests, not accuracy benchmarking.
-
-For a larger YOLO26n-cls benchmark, use ImageNette160:
-
-```python
-from task_benchmark.impl.data_loader.image_classification import (
-    ImageNette160ImageClassificationDataLoader,
-)
-
-loader = ImageNette160ImageClassificationDataLoader(
-    ".cache/imagenette160",
-    max_samples=100,
-)
-image_id, image = next(loader)
-labels = loader.labels_for(image_id)
-```
-
-ImageNette160 downloads the 160px fast.ai dataset when needed and defaults to
-the `val` split. Its class names map to their ImageNet-1K output indices via
-`loader.class_indices`.
-
-## Report output
-
-The report returned by `evaluate(...)` is a dictionary that includes:
-- task metadata: `task`, `implementation`, `profile`
-- task metrics: `top1_accuracy`, `top5_accuracy`, `dataset_images_evaluated`, `dataset_images_skipped`
-- runtime metrics: wall/cpu time, memory, per-batch aggregates
-
-
-## Writing a custom implementation
-
-A custom implementation should:
-1. subclass the task's class
-2. implement necessary methods for the task
-3. register itself with `implementation_registry.register(...)`
-
-Minimal skeleton for image-classification task:
-
-```python
-from task_benchmark.impl import implementation_registry
-from task_benchmark.tasks.image_classification import ImageClassificationModel, Prediction
-
-class MyClassifier(ImageClassificationModel):
-    predicts_wnid = True
-
-    def __init__(self, model_name: str = "", device: str = "cpu", class_descriptions: dict[str, str] | None = None):
-        ...
-
-    def predict_batch(self, inputs: list[bytes], top_k: int = 5) -> list[list[Prediction]]:
-        ...
-
-implementation_registry.register(
-    task="image-classification",
-    implementation="my-custom",
-    implementation_cls=MyClassifier,
-)
-```
-
-Then call:
-
-```python
-report = evaluate(
-    task="image-classification",
-    implementation="my-custom",
-    data_object=data_object,
-    implementation_import_path="my_package.my_module",
-    device="cpu",
-)
-```
-
-## DigitalHub usage
-
-Use the standalone example at `examples/imagenet-1000/tiny_imagenet_1000_digitalhub.py`.
-
-The example contains a `@handler` entrypoint that:
-- accepts input artifact(s) from DigitalHub
-- resolves/downloads them in runtime
-- builds the task data object
-- runs `evaluate(...)`
-- logs the evaluation report artifact
-
-For programmatic deployment of a service run across multiple profiles, see
-[`docs/deploy-managers.md`](docs/deploy-managers.md).
+The previous contract (loader yielding `(id, data)`, invoker returning raw
+output, per-sample evaluator) is kept for one release under
+`task_benchmark.legacy`: `BenchmarkManager`, the old bases, the Hugging Face
+and Open Inference invokers, the text-transcription components, and the
+DigitalHub deploy and metrics managers. The examples under
+`examples/image_classification`, `examples/text_transcription` and
+`examples/tvm` still use it. For programmatic deployment of a service run
+across multiple profiles with the previous interface, see
+[docs/deploy-managers.md](docs/deploy-managers.md).
 
 ## License
 

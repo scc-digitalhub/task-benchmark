@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from jsonschema import Draft7Validator
 
-from task_benchmark.impl.metrics_manager import DHCoreMetricsManager, MetricsManager
+from task_benchmark.legacy.metrics_manager import DHCoreMetricsManager, MetricsManager
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -20,7 +20,7 @@ RUNS_URL = "https://core.dev.atlas.fbk.eu/api/v1/-/test-hf/resource_metrics/runs
 
 class DHCoreMetricsManagerTests(unittest.TestCase):
     def setUp(self) -> None:
-        sleep_patcher = patch("task_benchmark.impl.metrics_manager.dh_core.time.sleep")
+        sleep_patcher = patch("task_benchmark.legacy.metrics_manager.dh_core.time.sleep")
         self.sleep_mock = sleep_patcher.start()
         self.addCleanup(sleep_patcher.stop)
 
@@ -30,7 +30,7 @@ class DHCoreMetricsManagerTests(unittest.TestCase):
         response_body = json.dumps(entries).encode("utf-8")
         with patch.dict(os.environ, {"DHCORE_ACCESS_TOKEN": "test-token"}):
             with patch(
-                "task_benchmark.impl.metrics_manager.dh_core.urlopen",
+                "task_benchmark.legacy.metrics_manager.dh_core.urlopen",
                 side_effect=(BytesIO(response_body) for _ in range(20)),
             ) as urlopen_mock:
                 yield urlopen_mock
@@ -95,7 +95,7 @@ class DHCoreMetricsManagerTests(unittest.TestCase):
         manager = DHCoreMetricsManager()
         with patch.dict(os.environ, {"DHCORE_ACCESS_TOKEN": "test-token"}):
             with patch(
-                "task_benchmark.impl.metrics_manager.dh_core.urlopen",
+                "task_benchmark.legacy.metrics_manager.dh_core.urlopen",
                 return_value=BytesIO(path.read_bytes()),
             ) as urlopen_mock:
                 result = manager.collect_metrics(run_id)
@@ -272,11 +272,11 @@ class DHCoreMetricsManagerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             with patch.dict(os.environ, {"DHCORE_ACCESS_TOKEN": ""}):
                 with patch(
-                    "task_benchmark.impl.metrics_manager.dh_core.Path.home",
+                    "task_benchmark.legacy.metrics_manager.dh_core.Path.home",
                     return_value=Path(directory),
                 ):
                     with patch(
-                        "task_benchmark.impl.metrics_manager.dh_core.urlopen"
+                        "task_benchmark.legacy.metrics_manager.dh_core.urlopen"
                     ) as urlopen_mock:
                         with self.assertRaisesRegex(RuntimeError, "DHCORE_ACCESS_TOKEN"):
                             DHCoreMetricsManager().collect_metrics("run-1")
@@ -304,11 +304,11 @@ class DHCoreMetricsManagerTests(unittest.TestCase):
             )
             with patch.dict(os.environ, {"DHCORE_ACCESS_TOKEN": ""}):
                 with patch(
-                    "task_benchmark.impl.metrics_manager.dh_core.Path.home",
+                    "task_benchmark.legacy.metrics_manager.dh_core.Path.home",
                     return_value=Path(directory),
                 ):
                     with patch(
-                        "task_benchmark.impl.metrics_manager.dh_core.urlopen",
+                        "task_benchmark.legacy.metrics_manager.dh_core.urlopen",
                         return_value=BytesIO(json.dumps(entries).encode("utf-8")),
                     ) as urlopen_mock:
                         DHCoreMetricsManager().collect_metrics("run-1")

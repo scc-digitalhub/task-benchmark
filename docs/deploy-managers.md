@@ -8,7 +8,7 @@ is not modified. It waits for each new run's service endpoint and returns the
 URLs in profile order:
 
 ```python
-from task_benchmark.impl.deploy_manager import DHCoreDeployManager
+from task_benchmark.legacy.deploy_manager import DHCoreDeployManager
 
 manager = DHCoreDeployManager()
 service_urls = manager.deploy(
@@ -52,7 +52,7 @@ Install the SDK and TVM runtime plugin with
 `python -m pip install -e ".[digitalhub]"`, then:
 
 ```python
-from task_benchmark.impl.deploy_manager import DHCoreDeployManager
+from task_benchmark.legacy.deploy_manager import DHCoreDeployManager
 
 deployments = DHCoreDeployManager().deployTVM("yml/dh_tvm.yml")
 ```

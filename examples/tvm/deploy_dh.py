@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from task_benchmark.impl.deploy_manager import DHCoreDeployManager
+from task_benchmark.legacy.deploy_manager import DHCoreDeployManager
 
 
 def main() -> None:

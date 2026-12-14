@@ -221,3 +221,6 @@ __marimo__/
 .agents/
 
 out/
+
+# Benchmark results
+results/

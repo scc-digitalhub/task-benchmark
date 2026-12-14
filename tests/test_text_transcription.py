@@ -15,14 +15,14 @@ import soundfile
 import torch
 from datasets import Dataset
 
-from task_benchmark.abstract.audio_sample import AudioSample
-from task_benchmark.impl.data_loader.text_transcription import (
+from task_benchmark.legacy.abstract.audio_sample import AudioSample
+from task_benchmark.legacy.data_loader.text_transcription import (
     TextTranscriptionDataLoader, HuggingFaceTextTranscriptionDataLoader,
 )
-from task_benchmark.impl.invoker.text_transcription import (
+from task_benchmark.legacy.invoker.text_transcription import (
     TextTranscriptionInvoker, HuggingFaceTextTranscriptionInvoker,
 )
-from task_benchmark.impl.evaluator.text_transcription import (
+from task_benchmark.legacy.evaluator.text_transcription import (
     TextTranscriptionEvaluator, WordErrorRateEvaluator,
 )
 

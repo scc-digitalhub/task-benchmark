@@ -1,0 +1,207 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "task-benchmark case result",
+  "description": "The outcome of one benchmark case, version 2 (framework-design.md section 8).",
+  "type": "object",
+  "required": ["schema_version", "campaign", "case_id", "status", "case", "run", "environment"],
+  "properties": {
+    "schema_version": {"type": "string", "pattern": "^2\\."},
+    "campaign": {"type": "string", "minLength": 1},
+    "case_id": {"type": "string", "pattern": "^[0-9a-f]{12}$"},
+    "status": {"enum": ["ok", "failed", "skipped"]},
+    "reason": {"type": ["string", "null"]},
+    "failed_phase": {"type": ["string", "null"]},
+    "case": {
+      "type": "object",
+      "required": ["task", "parameters", "model", "runtime", "target", "dataset", "load"],
+      "properties": {
+        "campaign": {"type": "string"},
+        "task": {"type": "string"},
+        "parameters": {"type": "object"},
+        "model": {
+          "type": "object",
+          "required": ["name", "source"],
+          "properties": {
+            "name": {"type": "string"},
+            "source": {"type": "string"},
+            "format": {"type": "string"},
+            "adapter": {"type": "string"},
+            "invoker": {"type": "string"},
+            "transport": {"type": "string"}
+          }
+        },
+        "runtime": {
+          "type": "object",
+          "required": ["name", "provisioner"],
+          "properties": {"name": {"type": "string"}, "provisioner": {"type": "string"}, "options": {"type": "object"}}
+        },
+        "target": {
+          "type": "object",
+          "required": ["profile"],
+          "properties": {"profile": {"type": "string"}, "arch": {"type": "string"}, "resources": {"type": "object"}}
+        },
+        "dataset": {
+          "type": "object",
+          "required": ["loader", "source", "seed"],
+          "properties": {
+            "loader": {"type": "string"},
+            "source": {"type": "string"},
+            "split": {"type": "string"},
+            "max_samples": {"type": "integer", "minimum": 1},
+            "seed": {"type": "integer"}
+          }
+        },
+        "load": {
+          "type": "object",
+          "required": ["pattern", "concurrency", "warmup", "repeats", "scoring"],
+          "properties": {
+            "pattern": {"enum": ["sequential", "concurrent"]},
+            "concurrency": {"type": "integer", "minimum": 1},
+            "warmup": {"type": "integer", "minimum": 0},
+            "repeats": {"type": "integer", "minimum": 1},
+            "scoring": {"enum": ["deferred", "inline"]}
+          }
+        },
+        "evaluators": {"type": "array", "items": {"type": "object", "required": ["name"]}},
+        "metrics": {"type": "array", "items": {"type": "object", "required": ["name"]}},
+        "metrics_managers": {"type": "array", "items": {"type": "object", "required": ["name"]}}
+      }
+    },
+    "dataset": {
+      "type": ["object", "null"],
+      "properties": {
+        "id": {"type": "string"},
+        "revision": {"type": ["string", "null"]},
+        "label_space": {"type": ["string", "null"]},
+        "size": {"type": ["integer", "null"]},
+        "seed": {"type": "integer"}
+      }
+    },
+    "deployment": {
+      "type": ["object", "null"],
+      "required": ["endpoint", "protocol", "provider", "handle", "target"],
+      "properties": {
+        "endpoint": {"type": "string"},
+        "protocol": {"enum": ["http", "grpc", "local"]},
+        "model_name": {"type": "string"},
+        "provider": {"type": "string"},
+        "handle": {"type": "object", "additionalProperties": {"type": "string"}},
+        "node": {"type": ["string", "null"]}
+      }
+    },
+    "driver": {"type": "object"},
+    "lifecycle": {"type": "object", "additionalProperties": {"type": "number"}},
+    "run": {
+      "oneOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "required": [
+            "task", "requests", "scored_samples", "quality", "latency", "time_per_unit", "throughput",
+            "work_rate", "errors", "rounds", "runtime_metrics"
+          ],
+          "properties": {
+            "requests": {"type": "integer", "minimum": 0},
+            "scored_samples": {"type": "integer", "minimum": 0},
+            "quality": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "required": ["value", "n"],
+                "properties": {
+                  "value": {"type": ["number", "null"]},
+                  "n": {"type": "integer", "minimum": 0},
+                  "interval": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}
+                }
+              }
+            },
+            "latency": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "required": ["count"],
+                "properties": {
+                  "count": {"type": "integer", "minimum": 0},
+                  "mean": {"type": "number"}, "p50": {"type": "number"}, "p95": {"type": "number"},
+                  "p99": {"type": "number"}, "min": {"type": "number"}, "max": {"type": "number"}
+                }
+              }
+            },
+            "time_per_unit": {
+              "type": "object",
+              "required": ["unit", "value"],
+              "properties": {"unit": {"type": "string"}, "value": {"type": ["number", "null"]}}
+            },
+            "throughput": {"type": "number", "minimum": 0},
+            "work_rate": {
+              "type": "object",
+              "required": ["unit", "value"],
+              "properties": {"unit": {"type": "string"}, "value": {"type": "number"}}
+            },
+            "client_share": {"type": ["number", "null"]},
+            "errors": {
+              "type": "object",
+              "required": ["count", "rate", "samples"],
+              "properties": {
+                "count": {"type": "integer", "minimum": 0},
+                "rate": {"type": "number", "minimum": 0, "maximum": 1},
+                "samples": {
+                  "type": "array",
+                  "items": {"type": "object", "required": ["sample_id", "error"]}
+                }
+              }
+            },
+            "rounds": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["window", "requests", "throughput"],
+                "properties": {
+                  "window": {
+                    "type": "object",
+                    "required": ["from", "to"],
+                    "properties": {"from": {"type": "number"}, "to": {"type": "number"}}
+                  }
+                }
+              }
+            },
+            "spread": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "required": ["min", "max"],
+                "properties": {"min": {"type": "number"}, "max": {"type": "number"}}
+              }
+            },
+            "runtime_metrics": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["name", "unit", "scope", "source", "labels", "status", "summary"],
+                "properties": {
+                  "name": {"type": "string"},
+                  "unit": {"type": "string"},
+                  "scope": {"enum": ["service", "node"]},
+                  "source": {"type": "string"},
+                  "labels": {"type": "object", "additionalProperties": {"type": "string"}},
+                  "status": {"enum": ["ok", "empty", "failed"]},
+                  "points": {"type": "integer", "minimum": 0},
+                  "summary": {"type": "object", "additionalProperties": {"type": "number"}},
+                  "baseline": {"type": "object", "additionalProperties": {"type": "number"}},
+                  "reason": {"type": "string"},
+                  "clock_offset_s": {"type": "number"}
+                }
+              }
+            },
+            "series": {"type": ["object", "null"]}
+          }
+        }
+      ]
+    },
+    "environment": {
+      "type": "object",
+      "required": ["task_benchmark", "started_at"],
+      "properties": {"task_benchmark": {"type": "string"}, "started_at": {"type": "string"}}
+    }
+  }
+}

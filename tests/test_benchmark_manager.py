@@ -7,10 +7,10 @@ from unittest.mock import patch
 
 from jsonschema import Draft7Validator
 
-from task_benchmark import BenchmarkManager
-from task_benchmark.impl.data_loader.data_loader import DataLoader
-from task_benchmark.impl.evaluator.base_evaluator import Evaluator
-from task_benchmark.impl.invoker.base_invoker import Invoker
+from task_benchmark.legacy import BenchmarkManager
+from task_benchmark.legacy.data_loader.data_loader import DataLoader
+from task_benchmark.legacy.evaluator.base_evaluator import Evaluator
+from task_benchmark.legacy.invoker.base_invoker import Invoker
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -54,14 +54,14 @@ class BenchmarkManagerTests(unittest.TestCase):
 
         with (
             patch(
-                "task_benchmark.benchmark_manager.time.time",
+                "task_benchmark.legacy.benchmark_manager.time.time",
                 side_effect=[1000, 1001, 1002, 1003, 1004, 1005],
             ),
             patch(
-                "task_benchmark.benchmark_manager.time.perf_counter",
+                "task_benchmark.legacy.benchmark_manager.time.perf_counter",
                 side_effect=[1.0, 1.25, 2.0, 2.5],
             ),
-            self.assertLogs("task_benchmark.benchmark_manager", level="INFO") as logs,
+            self.assertLogs("task_benchmark.legacy.benchmark_manager", level="INFO") as logs,
         ):
             result = manager.run_benchmark()
 

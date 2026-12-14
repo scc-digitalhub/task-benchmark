@@ -12,20 +12,20 @@ from torch import Tensor
 from torch.nn import functional as F
 import yaml
 
-from task_benchmark import BenchmarkManager
-from task_benchmark.impl.data_loader.image_classification import (
+from task_benchmark.legacy import BenchmarkManager
+from task_benchmark.legacy.data_loader.image_classification import (
     ImageNette160ImageClassificationDataLoader,
 )
-from task_benchmark.impl.evaluator.image_classification import (
+from task_benchmark.legacy.evaluator.image_classification import (
     Top1ImageClassificationEvaluator,
 )
-from task_benchmark.impl.invoker.base_invoker import Invoker
-from task_benchmark.impl.invoker.image_classification import (
+from task_benchmark.legacy.invoker.base_invoker import Invoker
+from task_benchmark.legacy.invoker.image_classification import (
     OpenInferenceImageClassificationInvoker,
 )
-from task_benchmark.impl.invoker.open_inference import OpenInferenceInvoker
-from task_benchmark.impl.metrics_manager import DHCoreMetricsManager
-from task_benchmark.impl.deploy_manager import DHCoreDeployManager
+from task_benchmark.legacy.invoker.open_inference import OpenInferenceInvoker
+from task_benchmark.legacy.metrics_manager import DHCoreMetricsManager
+from task_benchmark.legacy.deploy_manager import DHCoreDeployManager
 
 
 MODEL_CLASSES = 1000
