@@ -52,6 +52,7 @@ class TVMBenchmarkExampleTests(unittest.TestCase):
             window_from=100,
             window_to=200,
             metric_names=["cpu", "memory"],
+            wait_seconds=15,
         )
         self.assertIn("returning benchmark metrics only", logs.output[0])
 
@@ -123,7 +124,8 @@ class TVMBenchmarkExampleTests(unittest.TestCase):
                 served_name="model-default",
                 max_samples=5,
                 local_port=8080,
-                use_port_forward=True,
+                use_port_forward=False,
+                use_testbed=False,
             ),
             call(
                 service_url="https://service-b.example",
@@ -134,7 +136,8 @@ class TVMBenchmarkExampleTests(unittest.TestCase):
                 served_name="model-arm",
                 max_samples=5,
                 local_port=8081,
-                use_port_forward=True,
+                use_port_forward=False,
+                use_testbed=False,
             ),
         ])
 
@@ -227,7 +230,8 @@ class TVMBenchmarkExampleTests(unittest.TestCase):
             project="test-deploy",
             served_name="yolo26n-cls",
             local_port=8080,
-            use_port_forward=True,
+            use_port_forward=False,
+            use_testbed=False,
         )
         deploy_manager.stop_run.assert_called_once_with("test-deploy", run_id)
         metrics_manager.collect_metrics.assert_called_once_with(
@@ -235,6 +239,7 @@ class TVMBenchmarkExampleTests(unittest.TestCase):
             window_from=100,
             window_to=200,
             metric_names=["cpu", "memory"],
+            wait_seconds=15,
         )
         self.assertEqual(saved_metrics["run_id"], run_id)
         self.assertEqual(saved_metrics["profile"], "cpu")
@@ -330,6 +335,7 @@ class TVMBenchmarkExampleTests(unittest.TestCase):
             served_name="yolo26n-cls",
             local_port=8080,
             use_port_forward=False,
+            use_testbed=False,
         )
         deploy_manager.stop_run.assert_called_once_with("test-deploy", run_id)
 

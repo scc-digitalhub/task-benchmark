@@ -1,7 +1,7 @@
 # Image classification on CIFAR-10 with a model run in process.
 #
 #   task-benchmark run examples/local/cifar10.yaml
-#   python examples/local/run_spec.py examples/local/cifar10.yaml
+#   python examples/run_spec.py examples/local/cifar10.yaml
 #
 # Paths are relative to the working directory. The test split is exported on
 # first use from the Hugging Face cache (.cache/huggingface/uoft-cs___cifar10)

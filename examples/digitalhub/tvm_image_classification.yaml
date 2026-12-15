@@ -1,0 +1,75 @@
+# Image classification with a model compiled by TVM and served in DigitalHub.
+#
+#   python -m pip install -e ".[digitalhub]"
+#   python -m task_benchmark.cli run examples/digitalhub/tvm_image_classification.yaml
+#   python examples/run_spec.py examples/digitalhub/tvm_image_classification.yaml
+#
+# Credentials come from the DigitalHub SDK configuration (~/.dhcore.ini, or the
+# environment set up with dhcli). With access: port-forward the driver runs
+# `dhcli port-forward` for each case: dhcli must be on the PATH, or set
+# DHCLI_PATH / DHCLI_HOME, or the `dhcli` option below.
+#
+# The first run builds the model once and compiles it once per architecture;
+# later runs, also from new processes, find the compiled model and only serve it.
+name: dh-tvm-imagenette
+task: image-classification
+parameters: {top_k: 5}
+
+dataset:
+  loader: imagenette160
+  source: .cache/imagenette160
+  split: val
+  max_samples: 100
+  seed: 0
+
+models:
+  - name: yolo26n-cls
+    source: store://test-deploy/model/onnx/yolo26n-cls:uynbqn9uoqc86c54mwlza2yn
+    format: onnx
+    adapter: imagenet-224         # tensor level: FP32 [1, 3, 224, 224] built in the client
+    served_name: yolo26n-cls
+    transport: open-inference-http
+    # transport: open-inference-grpc   # default: follows the runtime's protocol
+
+targets:
+  - profile: cpu                  # the platform profile the service runs on
+    arch: amd64                   # the architecture TVM compiles for
+    resources: {cpu: "1", mem: 512Mi, disk: 1Gi}
+  # The testbed devices:
+  # - profile: raspberrypi5
+  #   arch: arm64_pi5
+  #   resources: {cpu: "1", mem: 512Mi, disk: 1Gi}
+  # - profile: jetson-orin
+  #   arch: arm64
+  #   resources: {cpu: "1", mem: 512Mi, disk: 1Gi}
+
+load:
+  warmup: 5
+  pattern: sequential
+
+evaluators: [top-k]
+
+runtimes:
+  tvm:
+    provisioner: digitalhub-tvm
+    project: test-deploy
+    protocol: http                # http | grpc: the deployment protocol and default transport
+    access: port-forward          # direct | port-forward | host-rewrite | in-cluster
+    # local_port: 8080            # default: a free port per case
+    # domain: ipcei-testbed.internal   # for access: host-rewrite
+    build:
+      resources: {cpu: "1", mem: 2Gi, disk: 2Gi}
+    compile:
+      resources: {cpu: "1", mem: 2Gi, disk: 2Gi}
+      # opt_level: 3
+      # by_arch: {arm64_pi5: {target_num_cores: 4}}
+    serve: {}                   # e.g. replicas, workers; resources come from the target
+    deploy_timeout_s: 600
+
+orchestrator:
+  kind: local
+  max_parallel: 1
+  executor: inline
+
+output:
+  dir: results

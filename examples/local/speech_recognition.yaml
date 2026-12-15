@@ -2,7 +2,7 @@
 #
 #   python -m pip install -e ".[text-transcription]"
 #   task-benchmark run examples/local/speech_recognition.yaml
-#   python examples/local/run_spec.py examples/local/speech_recognition.yaml
+#   python examples/run_spec.py examples/local/speech_recognition.yaml
 #
 # The dataset (73 short English clips, about 9 MB) is downloaded on first use
 # to .cache/huggingface; the model is downloaded by task-inference.

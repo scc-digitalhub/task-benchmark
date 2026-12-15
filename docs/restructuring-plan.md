@@ -14,11 +14,11 @@ implementation classes, with one complete local path:
 | --- | --- | --- |
 | Task | `image-classification`; `automatic-speech-recognition` (alias `text-transcription`) | `image-classification`, `automatic-speech-recognition` |
 | Data loader | ImageNette 160 px and CIFAR-10, seeded and class-stratified; Hugging Face speech datasets | `imagenette160`, `cifar10`, `huggingface-asr` |
-| Model adapter | Task-level adapter built on `task-inference` schemas | `task-inference` |
-| Transport | In-process `task-inference` task | `local-task-inference` |
+| Model adapter | Task-level adapter built on `task-inference` schemas; tensor-level adapter for ImageNet classifiers | `task-inference`, `imagenet-224` |
+| Transport | In-process `task-inference` task; Open Inference v2 over HTTP and gRPC | `local-task-inference`, `open-inference-http`, `open-inference-grpc` |
 | Evaluator | `top-k`, primary metric `top1_accuracy`; `wer`, primary metric `wer`, normalisation as an option | `top-k`, `wer` |
 | Metrics manager | Local process, sampled with `psutil` | `local-process` |
-| Provisioner | Local, loads a `task-inference` task in process | `local` |
+| Provisioner | Local, loads a `task-inference` task in process; a fixed URL; TVM in DigitalHub | `local`, `static`, `digitalhub-tvm` |
 | Orchestrator | Built-in scheduler with subprocess or in-process executor | `local` |
 
 Generic classes that cost little and make the path usable beyond a laptop are
@@ -101,7 +101,7 @@ contains; "Later" states what is left.
 | M1.1 Seeded, class-balanced sampling | `seeded_order` in `core/data_loader.py`; every loader takes `seed`; ImageNette is stratified | Hugging Face loaders |
 | M1.2 Split timing, warm-up, percentiles | `ComposedInvoker` times preprocess, request, postprocess; `ready` binds metadata before the first timed call; warm-up excluded | — |
 | M1.3 Efficient HTTP transport | One kept-alive connection, timeout, optional auth header | Binary tensor extension (open question on TVM) |
-| M1.4 gRPC metadata | — | With the gRPC transport |
+| M1.4 gRPC metadata | `open-inference-grpc` reads the metadata message and normalises shapes to integers; tested against an in-process gRPC server | A run against a real gRPC endpoint |
 | M1.5, M1.6 Project-aware metrics, window resolution | Contract: per-metric status, point counts, warning below three points | `dhcore` manager |
 | M1.7 Per-sample errors | Errors recorded per sample; early stop above `max_error_rate` | — |
 | M1.8, M1.9, M1.11 TVM teardown, testbed URL, portability | — | Replaced by the DigitalHub provisioners |
@@ -131,13 +131,13 @@ contains; "Later" states what is left.
 | M3.2 `Provisioner` | `prepare`, `deploy` as context manager, `metrics_manager`, `sweep` | — |
 | M3.3 Static and local provisioners, `local-process` | All three | — |
 | M3.4 DigitalHub provisioner | — | Section 6 |
-| M3.5 TVM preparation | — | Section 6 |
+| M3.5 TVM preparation | `digitalhub-tvm`: build and compile in `prepare`, reused by labels on the published `tvm-ir` and `tvm-so` models; `tvm+serve` in `deploy`, stopped on exit | `deployTVM` stays in `legacy/` |
 | M3.6 `dhcore` bound to a deployment | — | Section 6 |
 | M3.7 Case runner | `run_case` with lifecycle timings; never raises | — |
 | M3.8 Lifecycle tests | A fake provisioner failing in every phase | — |
 | M3.9 Prometheus | — | Section 6 |
 | M3.10 Power and energy | Derived `energy` and `energy_per_request`, idle baseline | Meter and Prometheus source |
-| M3.11 Orphan sweep | Labels on every deployment, `sweep` in the contract, `cleanup` command | DigitalHub implementation |
+| M3.11 Orphan sweep | Labels on every deployment, `sweep` in the contract, `cleanup` command; `digitalhub-tvm` sweeps its serve runs | `digitalhub` provisioner |
 
 ### M4 parts needed by the local orchestrator
 
@@ -197,21 +197,22 @@ but the pin should be relaxed upstream or matched here.
 
 ## 6. Next steps
 
+Done since the first delivery: speech recognition (M7.10), the gRPC transport
+(M1.4), the TVM provisioner (M3.5) with its sweep (M3.11). The access
+strategies of section 10.3 of the design are in
+`impl/provisioner/digitalhub_common.py`, ready for the provisioner of item 1.
+
 1. **DigitalHub provisioner (M3.4).** Copy an existing serve run per target
    profile with campaign and case labels, wait with `run.wait(timeout=...)`,
-   probe readiness, yield a `Deployment` with project and run identifier, stop
-   the run on exit. Access strategies: direct, `dhcli port-forward`,
-   host rewrite, in-cluster. Port from `legacy/deploy_manager/dh_core.py`.
+   yield a `Deployment` with project and run identifier, stop the run on exit.
+   Reuse `EndpointAccess` and the run helpers of `digitalhub_common.py`.
 2. **`dhcore` metrics manager (M3.6, M1.5, M1.6).** Created from a
    `Deployment`, credentials from the SDK configuration, one token refresh on
-   401, clock offset, polling until a point after the window end.
-3. **TVM provisioner (M3.5).** `prepare` builds and compiles once, named from
-   model, architecture and a hash of build settings, looked up before
-   building.
-4. **Prometheus metrics manager (M3.9, M3.10).** PromQL templates, discovery
+   401, clock offset, polling until a point after the window end. Until it
+   exists, `digitalhub-tvm` supplies no default metrics manager.
+3. **Prometheus metrics manager (M3.9, M3.10).** PromQL templates, discovery
    query, counters differentiated over the exact window, power from meters.
-5. **Sweep on DigitalHub (M3.11).** List labelled serve runs of a campaign
-   and stop the ones no running case owns.
-6. **Speech recognition (M7.10)** and the gRPC transport (M1.4).
-7. Port the remaining legacy components and remove `task_benchmark/legacy/`
+4. **Binary tensor extension for HTTP (M1.3)**, once the TVM serve runtime is
+   known to support it; gRPC already sends tensors in binary form.
+5. Port the remaining legacy components and remove `task_benchmark/legacy/`
    after one release (X5).

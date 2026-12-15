@@ -102,12 +102,13 @@ class OpenInferenceYoloClientTests(unittest.TestCase):
 
         with patch.object(example, "DHCoreMetricsManager") as manager_class:
             manager_class.return_value.collect_metrics.return_value = dhcore_metrics
-            result = example.merge_dhcore_metrics(benchmark_metrics, "run-123")
+            result = example.merge_dhcore_metrics(benchmark_metrics, "run-123", ["cpu", "memory"])
 
         manager_class.return_value.collect_metrics.assert_called_once_with(
             "run-123",
             window_from=100,
             window_to=200,
+            metric_names=["cpu", "memory"],
         )
         self.assertEqual(result["service_id"], benchmark_metrics["service_id"])
         self.assertEqual(

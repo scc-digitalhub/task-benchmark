@@ -98,7 +98,8 @@ class OpenInferenceHttpTransport(Transport):
     def ready(self, timeout: float) -> ModelMetadata:
         def probe() -> ModelMetadata:
             status, body = self._request("GET", f"/v2/models/{self.model}/ready")
-            if status >= 400:
+            # A server without the readiness route (404) is ready once it serves metadata.
+            if status >= 400 and status != 404:
                 raise OpenInferenceError(status, body.decode("utf-8", errors="replace"))
             return metadata_from_dict(self._json("GET", f"/v2/models/{self.model}"))
 

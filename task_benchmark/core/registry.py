@@ -61,10 +61,12 @@ _TABLES: dict[str, dict[str, Entry]] = {
         "imagenette160": Entry(f"{_IMPL}.data_loader.imagenette160:ImageNette160DataLoader"),
     },
     "model_adapter": {
+        "imagenet-224": Entry(f"{_IMPL}.invoker.imagenet:ImageNetAdapter"),
         "task-inference": Entry(f"{_IMPL}.invoker.task_inference:TaskInferenceAdapter", "task-inference"),
     },
     "transport": {
         "local-task-inference": Entry(f"{_IMPL}.invoker.local:LocalTaskInferenceTransport", "task-inference"),
+        "open-inference-grpc": Entry(f"{_IMPL}.invoker.open_inference_grpc:OpenInferenceGrpcTransport"),
         "open-inference-http": Entry(f"{_IMPL}.invoker.open_inference_http:OpenInferenceHttpTransport"),
     },
     "invoker": {},
@@ -76,6 +78,7 @@ _TABLES: dict[str, dict[str, Entry]] = {
         "local-process": Entry(f"{_IMPL}.metrics_manager.local_process:LocalProcessMetricsManager"),
     },
     "provisioner": {
+        "digitalhub-tvm": Entry(f"{_IMPL}.provisioner.digitalhub_tvm:DigitalHubTvmProvisioner", "digitalhub"),
         "local": Entry(f"{_IMPL}.provisioner.local:LocalProvisioner", "task-inference"),
         "static": Entry(f"{_IMPL}.provisioner.static:StaticProvisioner"),
     },

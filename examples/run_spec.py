@@ -4,9 +4,12 @@
 
 """Run the benchmarks of a spec file from Python, creating every component by name.
 
-    python examples/local/run_spec.py [examples/local/image_classification.yaml]
+    python examples/run_spec.py [<spec.yaml>]
 
-The same as run_case.py, but names and options come from the spec file
+for example examples/local/image_classification.yaml (the default),
+examples/local/speech_recognition.yaml or examples/digitalhub/tvm_image_classification.yaml.
+
+The same as examples/local/run_case.py, but names and options come from the spec file
 instead of the command line: the spec is expanded into cases (one per model,
 runtime, target and load) and, for each case, every component is created with
 ``task_benchmark.core.registry.create`` (design section 9).
@@ -35,7 +38,7 @@ from task_benchmark.core.runner import DEFAULT_METRICS, BenchmarkCase, Component
 from task_benchmark.core.spec import BenchmarkSpec
 from task_benchmark.core.task import get_task
 
-DEFAULT_SPEC = Path(__file__).with_name("image_classification.yaml")
+DEFAULT_SPEC = Path(__file__).parent / "local" / "image_classification.yaml"
 
 
 def run_one(case: BenchmarkCase, keep_series: bool = False) -> RunResult:
