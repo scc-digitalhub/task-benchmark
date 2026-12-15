@@ -165,8 +165,8 @@ class DHCoreDeployManager:
     ) -> str:
         """Normalize a service URL to its Open Inference model metadata URL.
 
-        When ``use_testbed`` is True, the host domain (everything after the first
-        label, e.g. ``digitalhub``) is replaced with ``ipcei-testbed.internal``.
+        When ``use_testbed`` is True, ``ipcei-testbed.internal`` is appended to
+        the host (e.g. ``svc.digitalhub`` -> ``svc.digitalhub.ipcei-testbed.internal``).
         """
         if type(use_testbed) is not bool:
             raise TypeError("use_testbed must be a bool")
@@ -476,16 +476,8 @@ class DHCoreDeployManager:
                 log_info=False,
             )
             self._raise_if_run_failed(compile_run, f"compile ({architecture})")
-            so_model = self._compiled_model_reference(compile_run)
-            if not so_model:
-                so_model = self._model_reference(getattr(compile_run, "spec", None))
-            if not so_model:
-                main_func.refresh()
-                so_model = self._model_reference(main_func.spec)
-            if not so_model:
-                raise RuntimeError(
-                    f"TVM compile run for '{architecture}' did not produce so_model metadata"
-                )
+            main_func.refresh()
+            so_model = self._compiled_so_path(main_func, compile_run, architecture)
             so_models[architecture] = so_model
             logger.info(
                 "TVM compile completed for target '%s'; model: %s",
@@ -518,7 +510,7 @@ class DHCoreDeployManager:
                 "serve",
                 profile=profile,
                 served_name=node_served_name.strip(),
-                model_path=model_path,
+                so_model_path=model_path,
                 resources=self._resource_mapping(node, "run-resources"),
                 wait=False,
                 log_info=False,
@@ -638,31 +630,38 @@ class DHCoreDeployManager:
         return resources
 
     @classmethod
-    def _compiled_model_reference(cls, run: Any) -> str | None:
-        metadata = getattr(run, "metadata", None)
-        if isinstance(metadata, Mapping):
-            return cls._model_reference(metadata)
-        to_dict = getattr(metadata, "to_dict", None)
-        if callable(to_dict):
-            metadata_dict = to_dict()
-            if isinstance(metadata_dict, Mapping):
-                model_reference = cls._model_reference(metadata_dict)
-                if model_reference:
-                    return model_reference
-        return None
+    def _compiled_so_path(cls, function: Any, run: Any, architecture: str) -> str:
+        """Return ``function.status.compiled_models[run.id].so_compiled_path``."""
+        run_id = getattr(run, "id", None)
+        if not isinstance(run_id, str) or not run_id.strip():
+            raise RuntimeError(
+                f"TVM compile run for '{architecture}' has no run id"
+            )
+        run_id = run_id.strip()
+
+        status = getattr(function, "status", None)
+        compiled_models = cls._field(status, "compiled_models")
+        if not isinstance(compiled_models, Mapping):
+            raise RuntimeError(
+                "TVM function status has no compiled_models mapping "
+                f"after compile run {run_id} for '{architecture}'"
+            )
+        compiled_model = compiled_models.get(run_id)
+        if compiled_model is None:
+            raise RuntimeError(
+                f"TVM function status.compiled_models has no entry for compile "
+                f"run {run_id} ('{architecture}')"
+            )
+        so_path = cls._field(compiled_model, "compiled_so")
+        if not isinstance(so_path, str) or not so_path.strip():
+            raise RuntimeError(
+                f"TVM compile run {run_id} for '{architecture}' did not produce "
+                "compiled_so"
+            )
+        return so_path.strip()
 
     @staticmethod
-    def _model_reference(data: Any) -> str | None:
+    def _field(data: Any, key: str) -> Any:
         if isinstance(data, Mapping):
-            model_reference = data.get("so_model")
-        else:
-            model_reference = getattr(data, "so_model", None)
-            if not isinstance(model_reference, str):
-                to_dict = getattr(data, "to_dict", None)
-                if callable(to_dict):
-                    model_data = to_dict()
-                    if isinstance(model_data, Mapping):
-                        model_reference = model_data.get("so_model")
-        if isinstance(model_reference, str) and model_reference.strip():
-            return model_reference.strip()
-        return None
+            return data.get(key)
+        return getattr(data, key, None)

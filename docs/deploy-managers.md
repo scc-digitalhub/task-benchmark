@@ -43,9 +43,10 @@ served name, and run resources. It returns a list of
 `(profile, target_architecture, service_url)` tuples in the order of `nodes`.
 
 The compile-resource key may be spelled `compile-resources` or
-`complile-resources` (the spelling used in `yml/dh_tvm.yml`). The compile run's
-`so_model` reference is used when provided; otherwise the Function is refreshed
-and its updated `so_model` is used. Each node's `target_architecture` must have a
+`complile-resources` (the spelling used in `yml/dh_tvm.yml`). After each compile
+run the Function is refreshed and the model served is
+`status.compiled_models[<compile run id>].compiled_so`; a missing entry or
+path is an error. Each node's `target_architecture` must have a
 matching entry under `targets`.
 
 Install the SDK and TVM runtime plugin with

@@ -315,7 +315,7 @@ def main() -> None:
     if not isinstance(config, dict):
         raise ValueError("TVM deployment YAML must contain a mapping")
 
-    max_samples = int(os.getenv("IMAGENETTE160_MAX_SAMPLES", "150"))
+    max_samples = int(os.getenv("IMAGENETTE160_MAX_SAMPLES", "25"))
     if max_samples < 1:
         raise ValueError("IMAGENETTE160_MAX_SAMPLES must be greater than zero")
     local_port = int(os.getenv("OPEN_INFERENCE_LOCAL_PORT", "8000"))

@@ -23,7 +23,7 @@ dependencies = [
 
 [project.optional-dependencies]
 digitalhub = [
-	"digitalhub==0.16.1"
+	"digitalhub==0.16.1",
 	"digitalhub-runtime-python==0.16.1",
 	"digitalhub-runtime-tvm==0.16.2",
 ]

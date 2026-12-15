@@ -50,7 +50,8 @@ class DHCoreDeployManagerTests(unittest.TestCase):
                 "yolo26n-cls",
                 use_testbed=True,
             ),
-            "http://s-tvmserve-xgo01hnq98485d2mwxo8i40.ipcei-testbed.internal:8080"
+            "http://s-tvmserve-xgo01hnq98485d2mwxo8i40.digitalhub"
+            ".ipcei-testbed.internal:8080"
             "/v2/models/yolo26n-cls",
         )
 
@@ -91,7 +92,7 @@ class DHCoreDeployManagerTests(unittest.TestCase):
             ) as (base_url, returned_metadata):
                 self.assertEqual(
                     base_url,
-                    "http://s-tvmserve-xgo01hnq98485d2mwxo8i40"
+                    "http://s-tvmserve-xgo01hnq98485d2mwxo8i40.digitalhub"
                     ".ipcei-testbed.internal:8080/v2/models/yolo26n-cls",
                 )
                 self.assertIs(returned_metadata, metadata)
@@ -325,16 +326,12 @@ class DHCoreDeployManagerTests(unittest.TestCase):
             refresh=Mock(),
         )
         compile_arm = SimpleNamespace(
-            metadata={"so_model": "store://test-tvm/model/tvm-so/yolo-arm:arm-id"},
+            id="compile-arm-id",
             status=SimpleNamespace(state="COMPLETED"),
             refresh=Mock(),
         )
         compile_amd = SimpleNamespace(
-            metadata=SimpleNamespace(
-                to_dict=lambda: {
-                    "so_model": "store://test-tvm/model/tvm-so/yolo-amd64:amd-id"
-                }
-            ),
+            id="compile-amd-id",
             status=SimpleNamespace(state="COMPLETED"),
             refresh=Mock(),
         )
@@ -354,6 +351,14 @@ class DHCoreDeployManagerTests(unittest.TestCase):
             serve_arm,
             serve_amd,
         ]
+        main_function.status = SimpleNamespace(compiled_models={
+            "compile-arm-id": {
+                "compiled_so": "store://test-tvm/model/tvm-so/yolo-arm:arm-id",
+            },
+            "compile-amd-id": SimpleNamespace(
+                compiled_so="store://test-tvm/model/tvm-so/yolo-amd64:amd-id",
+            ),
+        })
         project = SimpleNamespace(name="test-tvm")
         manager = DHCoreDeployManager()
 
@@ -396,14 +401,17 @@ class DHCoreDeployManagerTests(unittest.TestCase):
         self.assertEqual(calls[1].kwargs["resources"], {"cpu": 1, "mem": "2Gi"})
         self.assertEqual(calls[2].kwargs["target_architecture"], "amd64")
         self.assertEqual(calls[2].kwargs["resources"], {"cpu": 2, "mem": "4Gi"})
-        self.assertEqual(calls[3].kwargs["model_path"], compile_arm.metadata["so_model"])
+        self.assertEqual(
+            calls[3].kwargs["so_model_path"],
+            "store://test-tvm/model/tvm-so/yolo-arm:arm-id",
+        )
         self.assertEqual(calls[3].kwargs["profile"], "jetson-orin")
         self.assertEqual(calls[3].kwargs["served_name"], "yolo26n-cls")
         self.assertEqual(calls[3].kwargs["resources"], {"cpu": 1, "mem": "512Mi"})
         self.assertIs(calls[3].kwargs["wait"], False)
         self.assertIs(calls[4].kwargs["wait"], False)
         self.assertEqual(
-            calls[4].kwargs["model_path"],
+            calls[4].kwargs["so_model_path"],
             "store://test-tvm/model/tvm-so/yolo-amd64:amd-id",
         )
         self.assertEqual(calls[4].kwargs["served_name"], "yolo26n-cls-amd64")
@@ -411,10 +419,11 @@ class DHCoreDeployManagerTests(unittest.TestCase):
             ("jetson-orin", "arm64", "http://arm64.example"),
             ("cpu", "amd64", "http://amd64.example"),
         ])
+        self.assertEqual(main_function.refresh.call_count, 2)
         for run in (build_run, compile_arm, compile_amd, serve_arm, serve_amd):
             run.refresh.assert_called_once_with()
 
-    def test_tvm_refreshes_function_when_compile_run_has_no_model_metadata(self) -> None:
+    def test_tvm_raises_when_compiled_models_has_no_entry_for_run(self) -> None:
         config = {
             "project": "test-tvm",
             "function": "model",
@@ -436,27 +445,15 @@ class DHCoreDeployManagerTests(unittest.TestCase):
             refresh=Mock(),
         )
         compile_run = SimpleNamespace(
-            metadata={},
-            spec=SimpleNamespace(to_dict=lambda: {}),
+            id="compile-run-id",
             status=SimpleNamespace(state="COMPLETED"),
             refresh=Mock(),
         )
-        service_run = SimpleNamespace(
-            status=SimpleNamespace(
-                state="RUNNING",
-                service={"url": "http://service.example"},
-            ),
-            refresh=Mock(),
-        )
         main_function = Mock()
-        main_function.run.side_effect = [
-            build_run,
-            compile_run,
-            service_run,
-        ]
-        main_function.spec.to_dict.return_value = {
-            "so_model": "store://test-tvm/model/tvm-so/model:compiled-id"
-        }
+        main_function.run.side_effect = [build_run, compile_run]
+        main_function.status = SimpleNamespace(compiled_models={
+            "other-run-id": {"compiled_so": "store://test-tvm/model/tvm-so/old"},
+        })
         with tempfile.TemporaryDirectory() as directory:
             config_path = Path(directory) / "tvm.yml"
             config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
@@ -468,20 +465,11 @@ class DHCoreDeployManagerTests(unittest.TestCase):
                 ),
                 patch.object(dh_core.dh, "new_function", return_value=main_function),
             ):
-                service_urls = DHCoreDeployManager().deployTVM(config_path)
+                with self.assertRaisesRegex(RuntimeError, "compile-run-id"):
+                    DHCoreDeployManager().deployTVM(config_path)
 
         main_function.refresh.assert_called_once_with()
-        self.assertEqual(
-            main_function.run.call_args_list[2].kwargs["model_path"],
-            "store://test-tvm/model/tvm-so/model:compiled-id",
-        )
-        self.assertEqual(
-            service_urls,
-            [("jetson-orin", "arm64", "http://service.example")],
-        )
-        build_run.refresh.assert_called_once_with()
-        compile_run.refresh.assert_called_once_with()
-        service_run.refresh.assert_called_once_with()
+        self.assertEqual(main_function.run.call_count, 2)
 
     def test_tvm_raises_when_build_run_is_in_error(self) -> None:
         config = {
