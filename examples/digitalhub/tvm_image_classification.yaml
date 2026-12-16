@@ -56,6 +56,20 @@ metrics:
   collect: [cpu, memory, network_rx, network_tx]
   # A raw Core series, by its name:
   # - {name: cpu_requested, query: cpu-requested, unit: cores, manager: dhcore}
+  # A Prometheus series, by a PromQL template ($run_id, $project, $profile, $pod, $node, ...):
+  # - {name: cpu_throttled, query: 'sum(container_cpu_cfs_throttled_seconds_total{pod=~"$pod"})', unit: s/s, kind: counter}
+  #
+  # Prometheus as a source: listed managers come before the dhcore default, so
+  # cpu, memory, network_rx and network_tx are all read from Prometheus.
+  # managers:
+  #   - name: prometheus
+  #     # On the testbed, through the Grafana proxy, with its basic token in an env var:
+  #     url: http://grafana.ipcei-testbed.internal/api/datasources/proxy/uid/prometheus
+  #     credentials: {env: GRAFANA_BASIC_TOKEN}
+  #     auth: basic
+  #     step: 15s
+  #     # series: dhcore     # platforms with dhcore_container_* series labelled dhcore_run
+  #     # queries: {power: 'meter_watts{device="$node"}'}
 
 runtimes:
   tvm:

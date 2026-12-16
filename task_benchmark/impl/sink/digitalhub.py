@@ -83,7 +83,8 @@ def scalar_metrics(result: CaseResult) -> dict[str, float]:
         if len(entries) == 1:  # several labelled series of one name have no single figure
             for stat, value in entries[0].summary.items():
                 put(f"{name}_{stat}", value)
-    put("first_request_s", (result.lifecycle or {}).get("first_request_s"))
+    # The case runner copies it into the lifecycle; a result built without one still has it on the run.
+    put("first_request_s", (result.lifecycle or {}).get("first_request_s", run.first_request_s))
     put("deploy_s", (result.lifecycle or {}).get("deploy_s"))
     return metrics
 

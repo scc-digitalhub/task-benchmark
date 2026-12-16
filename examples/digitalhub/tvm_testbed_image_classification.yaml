@@ -1,13 +1,16 @@
-# Image classification with a model compiled by TVM and served in DigitalHub.
+# Image classification with a model compiled by TVM and served on the devices
+# of the IPCEI testbed (Raspberry Pi 5, Jetson Orin) by DigitalHub.
 #
 #   python -m pip install -e ".[digitalhub]"
-#   python -m task_benchmark.cli run examples/digitalhub/tvm_image_classification.yaml
-#   python examples/run_spec.py examples/digitalhub/tvm_image_classification.yaml
+#   python -m task_benchmark.cli run examples/digitalhub/tvm_testbed_image_classification.yaml
+#   python examples/run_spec.py examples/digitalhub/tvm_testbed_image_classification.yaml
 #
 # Credentials come from the DigitalHub SDK configuration (~/.dhcore.ini, or the
-# environment set up with dhcli). With access: port-forward the driver runs
-# `dhcli port-forward` for each case: dhcli must be on the PATH, or set
-# DHCLI_PATH / DHCLI_HOME, or the `dhcli` option below.
+# environment set up with dhcli), which must point to the Core of the testbed.
+# The service is reached with access: host-rewrite on the testbed domain.
+# Runtime metrics come from the testbed Prometheus, through Grafana: its basic
+# token is the secret PROMETHEUS_TOKEN of the project (or the environment
+# variable of the same name, which comes first).
 #
 # The first run builds the model once and compiles it once per architecture;
 # later runs, also from new processes, find the compiled model and only serve it.
@@ -19,7 +22,7 @@ dataset:
   loader: imagenette160
   source: .cache/imagenette160
   split: val
-  max_samples: 25
+  max_samples: 150
   seed: 0
 
 models:
@@ -43,16 +46,24 @@ targets:
 load:
   warmup: 5
   pattern: sequential
+  min_duration_s: 90
 
 evaluators: [top-k]
 
 metrics:
-  # From Core's resource metrics of the serve run (manager dhcore, the default of
-  # digitalhub-tvm). Core samples every 15 s: a run shorter than ~45 s has fewer
-  # than three points and gets a warning.
+  # All four from the testbed Prometheus: built-in queries on the cAdvisor series
+  # of the serve pod. Prometheus keeps one point every 15 s: a run shorter than
+  # ~45 s has fewer than three points and gets a warning, and cpu and the network
+  # (counters) need two updates inside the window.
   collect: [cpu, memory, network_rx, network_tx]
-  # A raw Core series, by its name:
-  # - {name: cpu_requested, query: cpu-requested, unit: cores, manager: dhcore}
+  managers:
+    - name: prometheus
+      url: http://grafana.ipcei-testbed.internal/api/datasources/proxy/uid/prometheus          # or PROMETHEUS_URL
+      credentials: {secret: PROMETHEUS_TOKEN} # env var, else DigitalHub secret
+      auth: basic
+      step: 15s
+      # queries: {power: 'meter_watts{device="$node"}'}
+
 
 runtimes:
   tvm:
@@ -69,8 +80,7 @@ runtimes:
       # by_arch: {arm64_pi5: {target_num_cores: 4}}
     serve: {}                   # e.g. replicas, workers; resources come from the target
     deploy_timeout_s: 600
-    metrics_manager: null     # the default; null for none
-    metrics_options: {wait_timeout_s: 120, poll_interval_s: 10}
+    metrics_manager: null         # no dhcore: every metric comes from Prometheus
 
 orchestrator:
   kind: local

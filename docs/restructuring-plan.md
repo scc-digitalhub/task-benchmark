@@ -135,7 +135,7 @@ contains; "Later" states what is left.
 | M3.6 `dhcore` bound to a deployment | `impl/metrics_manager/dhcore.py`: credentials from the SDK, one token refresh on 401; default manager of `digitalhub-tvm` | — |
 | M3.7 Case runner | `run_case` with lifecycle timings; never raises | — |
 | M3.8 Lifecycle tests | A fake provisioner failing in every phase | — |
-| M3.9 Prometheus | — | Section 6 |
+| M3.9 Prometheus | `impl/metrics_manager/prometheus.py`: PromQL templates with `$name`, discovery of namespace, pod and node, built-in `cpu`, `memory`, `network_rx`, `network_tx` (series sets `kubernetes` and `dhcore`, copies merged), counters differentiated between their updates inside the window, clock offset from `time()`, credentials by reference; run against the testbed Prometheus through Grafana | — |
 | M3.10 Power and energy | Derived `energy` and `energy_per_request`, idle baseline | Meter and Prometheus source |
 | M3.11 Orphan sweep | Labels on every deployment, `sweep` in the contract, `cleanup` command; `digitalhub-tvm` sweeps its serve runs | `digitalhub` provisioner |
 
@@ -209,8 +209,9 @@ strategies of section 10.3 of the design are in
 2. ~~**`dhcore` metrics manager (M3.6, M1.5, M1.6).**~~ Done, together
    with the `digitalhub` sink (M5.4): `output.sinks` are now created and
    written by the CLI and by `examples/run_spec.py`.
-3. **Prometheus metrics manager (M3.9, M3.10).** PromQL templates, discovery
-   query, counters differentiated over the exact window, power from meters.
+3. ~~**Prometheus metrics manager (M3.9).**~~ Done, and run against the
+   testbed Prometheus through Grafana. Power from meters (M3.10) needs a
+   meter whose readings reach Prometheus; it is then a `queries.power` entry.
 4. **Binary tensor extension for HTTP (M1.3)**, once the TVM serve runtime is
    known to support it; gRPC already sends tensors in binary form.
 5. Port the remaining legacy components and remove `task_benchmark/legacy/`

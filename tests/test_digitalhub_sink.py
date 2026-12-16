@@ -90,6 +90,17 @@ def test_scalar_metrics_are_flat_and_url_safe() -> None:
     assert metrics["cpu_mean"] == 0.5 and metrics["cpu_max"] == 0.75
     assert not any(k.startswith(("gpu_util", "memory")) for k in metrics)  # several series, or failed
     assert metrics["deploy_s"] == 42.0 and metrics["first_request_s"] == 0.3
+
+
+def test_first_request_from_the_run_without_lifecycle() -> None:
+    # examples/run_spec.py builds the result without lifecycle timings.
+    result = case_result()
+    run = RunResult(**{**result.run.__dict__, "first_request_s": 0.8})
+    bare = CaseResult(**{**result.__dict__, "lifecycle": {}, "run": run})
+    metrics = scalar_metrics(bare)
+    assert metrics["first_request_s"] == 0.8 and "deploy_s" not in metrics
+    with_lifecycle = CaseResult(**{**result.__dict__, "run": run})
+    assert scalar_metrics(with_lifecycle)["first_request_s"] == 0.3  # the lifecycle wins
     assert metric_key("top1/acc uracy") == "top1_acc_uracy"
 
 

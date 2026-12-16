@@ -288,4 +288,7 @@ class MetricsCollector:
                 results.extend(combine_series(mine, request.combine, request))
         for request in self.unrouted:
             results.append(MetricSeries.failed(request, "none", "no metrics manager supports this metric"))
+        for series in results:
+            if series.status != "ok":
+                logger.warning("Metric '%s' from %s is %s: %s", series.name, series.source, series.status, series.reason)
         return results

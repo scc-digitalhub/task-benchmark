@@ -171,16 +171,20 @@ def test_token_refreshed_once_on_401() -> None:
     assert [r.headers["Authorization"] for r in core.requests] == ["Bearer old", "Bearer new"]
 
 
-def test_network_counters_become_rates_summed_over_interfaces() -> None:
-    assert rates([(0, 100), (10, 300), (20, 50), (30, 150)]) == [(10, 20.0), (30, 10.0)]  # reset skipped
+def test_network_rates_summed_over_interfaces() -> None:
+    # Core sends rate(...[2m]) of the network counters: already bytes/s, summed as they are.
     core = FakeCore([[
-        entry(None, "eth0-receive", "bytes", [(1000, 0), (1015, 1500), (1030, 4500), (1045, 6000)]),
-        entry(None, "eth1-receive", "bytes", [(1000, 0), (1015, 150), (1030, 300), (1045, 450)]),
-        entry(None, "eth0-send", "bytes", [(1000, 0), (1015, 30), (1030, 60), (1045, 90)]),
+        entry(None, "eth0-receive", "bytes", [(1000, 100.0), (1015, 1500.0), (1030, 300.0)]),
+        entry(None, "eth1-receive", "bytes", [(1000, 10.0), (1015, 0.0), (1030, 30.0)]),
+        entry(None, "eth0-send", "bytes", [(1000, 2.0), (1015, 4.0), (1030, 2.0)]),
     ]])
-    rx, tx = manager(core).collect(TimeWindow(1000, 1045), [request("network_rx"), request("network_tx")])
-    assert rx.unit == "bytes/s" and rx.points == [(1015, 110.0), (1030, 210.0), (1045, 110.0)]
-    assert tx.points == [(1015, 2.0), (1030, 2.0), (1045, 2.0)]
+    rx, tx = manager(core).collect(TimeWindow(1000, 1030), [request("network_rx"), request("network_tx")])
+    assert rx.unit == "bytes/s" and rx.points == [(1000, 110.0), (1015, 1500.0), (1030, 330.0)]
+    assert tx.points == [(1000, 2.0), (1015, 4.0), (1030, 2.0)]
+
+
+def test_counter_rates_skip_resets() -> None:
+    assert rates([(0, 100), (10, 300), (20, 50), (30, 150)]) == [(10, 20.0), (30, 10.0)]
 
 
 def test_custom_core_series_only_when_addressed_to_dhcore() -> None:

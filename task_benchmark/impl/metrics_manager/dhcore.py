@@ -26,8 +26,25 @@ volume figures.
   | --- | --- | --- |
   | ``cpu`` | ``cpu`` | Core labels it ``seconds``; the values are CPU seconds per second, that is cores |
   | ``memory`` | ``memory`` | bytes |
-  | ``network_rx`` | ``<interface>-receive`` | a byte counter, differentiated to bytes/s |
-  | ``network_tx`` | ``<interface>-send`` | a byte counter, differentiated to bytes/s |
+  | ``network_rx`` | ``<interface>-receive`` | bytes/s; Core labels it ``bytes`` |
+  | ``network_tx`` | ``<interface>-send`` | bytes/s; Core labels it ``bytes`` |
+
+  Core builds these series from Prometheus (its ``prometheus-metrics-provider``),
+  with one range query per series at a 15 s step:
+
+  | Core series | PromQL, default configuration of Core |
+  | --- | --- |
+  | ``cpu`` | ``rate(<cpu counter>{<run filter>}[2m])``, per pod and container |
+  | ``memory`` | ``<working set>{<run filter>}``, per pod and container |
+  | ``<interface>-receive``, ``-send`` | ``rate(container_network_{receive,transmit}_bytes_total{<run filter>}[2m])``, per pod |
+
+  On the platform the counter is ``dhcore_container_cpu_usage_seconds_total``
+  and the working set ``dhcore_container_memory_working_set_bytes`` (the
+  ``__name__`` label of the memory entries). So ``cpu`` and the network
+  series are already rates, each point an average over the **two minutes**
+  before it: the first two minutes of a window also reflect the time before
+  the run. The ``prometheus`` manager reads the counter itself and has no
+  such lag.
 
 - Any other Core series is a custom metric whose ``query`` is the Core name,
   asked with ``manager: dhcore``. Each entry gives one series; ``kind:
@@ -58,8 +75,10 @@ from urllib.request import Request, urlopen
 
 from task_benchmark.core.deployment import Deployment
 from task_benchmark.core.metrics_manager import MetricRequest, MetricSeries, MetricsManager, TimeWindow
+from task_benchmark.impl.metrics_manager.series import median_step, rates, sum_by_time
 
 logger = logging.getLogger(__name__)
+
 
 @dataclass(frozen=True)
 class CoreSource:
@@ -73,8 +92,9 @@ class CoreSource:
 CORE_SERIES: Mapping[str, CoreSource] = {
     "cpu": CoreSource(lambda name: name == "cpu"),
     "memory": CoreSource(lambda name: name == "memory"),
-    "network_rx": CoreSource(lambda name: name.endswith("-receive"), counter=True),
-    "network_tx": CoreSource(lambda name: name.endswith("-send"), counter=True),
+    # Core already applies rate(...[2m]) to the network counters: the values are bytes/s.
+    "network_rx": CoreSource(lambda name: name.endswith("-receive")),
+    "network_tx": CoreSource(lambda name: name.endswith("-send")),
 }
 #: Labels of a Core entry kept on a series: what tells containers apart.
 ENTRY_LABELS = ("pod", "container", "node")
@@ -108,36 +128,6 @@ def core_points(series: Mapping[str, Any]) -> list[tuple[float, float]]:
         if isinstance(timestamp, (int, float)) and isinstance(value, (int, float)) and not isinstance(value, bool):
             points.append((float(timestamp), float(value)))
     return sorted(points)
-
-
-def sum_by_time(parts: Sequence[Sequence[tuple[float, float]]]) -> list[tuple[float, float]]:
-    """Several series summed by timestamp; a timestamp counts where all of them have it."""
-    if len(parts) == 1:
-        return list(parts[0])
-    common = set.intersection(*(set(t for t, _ in p) for p in parts)) if parts else set()
-    totals: dict[float, float] = {}
-    for points in parts:
-        for t, v in points:
-            if t in common:
-                totals[t] = totals.get(t, 0.0) + v
-    return sorted(totals.items())
-
-
-def rates(points: Sequence[tuple[float, float]]) -> list[tuple[float, float]]:
-    """A counter as rates per second between consecutive points; a reset (a drop) is skipped."""
-    result = []
-    for (t0, v0), (t1, v1) in zip(points, points[1:]):
-        if t1 > t0 and v1 >= v0:
-            result.append((t1, (v1 - v0) / (t1 - t0)))
-    return result
-
-
-def median_step(points: Sequence[tuple[float, float]]) -> float | None:
-    times = sorted({t for t, _ in points})
-    if len(times) < 2:
-        return None
-    gaps = sorted(b - a for a, b in zip(times, times[1:]))
-    return gaps[len(gaps) // 2]
 
 
 class DHCoreClient:

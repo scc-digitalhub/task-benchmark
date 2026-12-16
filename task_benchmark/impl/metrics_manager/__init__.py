@@ -2,4 +2,4 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Metrics managers: local-process, dhcore."""
+"""Metrics managers: local-process, dhcore, prometheus."""

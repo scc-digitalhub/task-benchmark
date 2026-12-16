@@ -77,6 +77,7 @@ _TABLES: dict[str, dict[str, Entry]] = {
     "metrics_manager": {
         "dhcore": Entry(f"{_IMPL}.metrics_manager.dhcore:DHCoreMetricsManager", "digitalhub"),
         "local-process": Entry(f"{_IMPL}.metrics_manager.local_process:LocalProcessMetricsManager"),
+        "prometheus": Entry(f"{_IMPL}.metrics_manager.prometheus:PrometheusMetricsManager"),
     },
     "provisioner": {
         "digitalhub-tvm": Entry(f"{_IMPL}.provisioner.digitalhub_tvm:DigitalHubTvmProvisioner", "digitalhub"),
