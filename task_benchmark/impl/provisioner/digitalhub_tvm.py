@@ -8,14 +8,20 @@ Design sections 6.2 and 10.3, roadmap M3.5. Preparation follows the TVM
 runtime of DigitalHub:
 
 1. ``tvm+build`` turns the source model (ONNX or TFLite) into a Relax IR;
-2. ``tvm+compile`` compiles that IR for one architecture. The compiled model
-   is ``function.status.compiled_models[<compile run id>].compiled_so``;
+2. ``tvm+compile`` compiles that IR, received as ``ir_model_path``, for one
+   architecture;
 3. ``tvm+serve`` serves the compiled model (``so_model_path``) over Open
    Inference v2.
 
-The IR goes from build to compile explicitly: the build run must publish it
-as its output ``ir_module``, and the compile run receives it as
-``ir_model_path``.
+The model a build or compile run produced is found the same way for both:
+
+- first in the run outputs: ``ir_module`` for build, ``compiled_so`` for
+  compile;
+- otherwise in the status of the function, under the run identifier:
+  ``function.status.compiled_models[<run id>]``, field ``ir_model`` for
+  build, ``compiled_so`` for compile.
+
+A run that names its model in neither place fails the preparation.
 
 Preparation is idempotent by lookup. Each published model gets a label
 derived from the source model, the architecture and the settings, and
@@ -36,6 +42,7 @@ from contextlib import contextmanager
 from typing import Any, ClassVar, Literal
 
 from task_benchmark.core.deployment import Deployment, ModelRef, PreparedModel, Target
+from task_benchmark.core.metrics_manager import MetricsManager
 from task_benchmark.core.provisioner import LABEL_CAMPAIGN, LABEL_TOOL, TOOL_NAME, Provisioner
 from task_benchmark.impl.provisioner.digitalhub_common import (
     EndpointAccess,
@@ -94,6 +101,9 @@ class DigitalHubTvmProvisioner(Provisioner):
       deployment and so the default transport;
     - ``access`` and its options: see
       :class:`~task_benchmark.impl.provisioner.digitalhub_common.EndpointAccess`;
+    - ``metrics_manager``: the default source of runtime metrics, ``dhcore``
+      (Core resource metrics of the serve run); none with ``null``.
+      ``metrics_options`` go to its constructor (``wait_timeout_s``, ...);
     - ``reuse``: look for earlier build and compile output (default true);
     - ``build_timeout_s``, ``compile_timeout_s``, ``deploy_timeout_s``:
       limits of each wait; ``connect_timeout_s`` for the endpoint.
@@ -123,6 +133,8 @@ class DigitalHubTvmProvisioner(Provisioner):
         scheme: str = "http",
         grpc_port: int | None = None,
         reuse: bool = True,
+        metrics_manager: str | None = "dhcore",
+        metrics_options: Mapping[str, Any] | None = None,
         build_timeout_s: float = 1800.0,
         compile_timeout_s: float = 3600.0,
         deploy_timeout_s: float = 600.0,
@@ -141,6 +153,8 @@ class DigitalHubTvmProvisioner(Provisioner):
         self.serve = dict(serve or {})
         self.protocol = protocol
         self.reuse = bool(reuse)
+        self.metrics_manager_name = metrics_manager
+        self.metrics_options = dict(metrics_options or {})
         self.build_timeout_s = build_timeout_s
         self.compile_timeout_s = compile_timeout_s
         self.deploy_timeout_s = deploy_timeout_s
@@ -241,29 +255,30 @@ class DigitalHubTvmProvisioner(Provisioner):
         except Exception as exc:  # noqa: BLE001 - read what the object holds
             logger.warning("Could not refresh function %s: %s", getattr(function, "key", "?"), exc)
 
-    @staticmethod
-    def _ir_model(run: Any) -> str:
-        """The IR a build run produced: its output ``ir_module``, required."""
-        key = run_outputs(run).get("ir_module")
-        if not isinstance(key, str) or not key.strip():
-            raise RuntimeError(f"TVM build run {run.id} published no 'ir_module' output: the compile needs it")
-        return key.strip()
+    def _produced_model(self, function: Any, run: Any, output: str, field: str, what: str) -> str:
+        """The model a build or compile run produced.
 
-    def _compiled_so(self, function: Any, run: Any) -> str:
-        """``function.status.compiled_models[<run id>].compiled_so``; the run output as a fallback."""
-        self._refresh(function)
-        status = getattr(function, "status", None)
-        compiled_models = field_of(status, "compiled_models")
-        if compiled_models is None and callable(getattr(status, "to_dict", None)):
-            compiled_models = field_of(status.to_dict(), "compiled_models")
-        entry = compiled_models.get(run.id) if isinstance(compiled_models, Mapping) else None
-        so_key = field_of(entry, "compiled_so") or run_outputs(run).get("compiled_so")
-        if not isinstance(so_key, str) or not so_key.strip():
+        First the run output ``output``; otherwise the field ``field`` of
+        ``function.status.compiled_models[<run id>]``.
+        """
+        key = run_outputs(run).get(output)
+        source = f"output '{output}'"
+        if not isinstance(key, str) or not key.strip():
+            self._refresh(function)
+            status = getattr(function, "status", None)
+            compiled_models = field_of(status, "compiled_models")
+            if compiled_models is None and callable(getattr(status, "to_dict", None)):
+                compiled_models = field_of(status.to_dict(), "compiled_models")
+            entry = compiled_models.get(run.id) if isinstance(compiled_models, Mapping) else None
+            key = field_of(entry, field)
+            source = f"function status.compiled_models[{run.id}].{field}"
+        if not isinstance(key, str) or not key.strip():
             raise RuntimeError(
-                f"TVM compile run {run.id} produced no compiled model: function status.compiled_models "
-                f"has no 'compiled_so' for it"
+                f"TVM {what} run {run.id} named no model: no run output '{output}' and no "
+                f"'{field}' in function status.compiled_models[{run.id}]"
             )
-        return so_key.strip()
+        logger.info("TVM %s run %s produced %s (%s)", what, run.id, key.strip(), source)
+        return key.strip()
 
     def _run_labels(self, extra: Mapping[str, str] | None = None) -> list[str]:
         return encode_labels({LABEL_TOOL: TOOL_NAME, **dict(extra or {})})
@@ -310,7 +325,7 @@ class DigitalHubTvmProvisioner(Provisioner):
             )
             wait_for_completion(run, "tvm+build", self.build_timeout_s)
             info["build_run"] = run.id
-            ir_key = self._ir_model(run)
+            ir_key = self._produced_model(function, run, "ir_module", "ir_model", "build")
             self._label_model(ir_key, ir_label)
         info["ir_model"] = ir_key
 
@@ -328,7 +343,7 @@ class DigitalHubTvmProvisioner(Provisioner):
             **options,
         )
         wait_for_completion(run, f"tvm+compile ({arch})", self.compile_timeout_s)
-        so_key = self._compiled_so(function, run)
+        so_key = self._produced_model(function, run, "compiled_so", "compiled_so", "compile")
         info["compile_run"] = run.id
         self._label_model(so_key, so_label)
         return PreparedModel(model=model, target=target, reference=so_key, reused=False, info=info)
@@ -390,6 +405,14 @@ class DigitalHubTvmProvisioner(Provisioner):
                 logger.error("Could not stop serve run %s; a sweep of the campaign will retry: %s", run.id, exc)
             with self._lock:
                 self._active.discard(run.id)
+
+    def metrics_manager(self, deployment: Deployment) -> MetricsManager | None:
+        """``dhcore`` by default: Core resource metrics of the serve run of the case."""
+        if not self.metrics_manager_name:
+            return None
+        from task_benchmark.core.registry import create
+
+        return create("metrics_manager", self.metrics_manager_name, deployment=deployment, **self.metrics_options)
 
     def sweep(self, campaign: str) -> Sequence[Mapping[str, str]]:
         """Stop the serve runs of ``campaign`` that no running case owns."""

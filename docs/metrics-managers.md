@@ -1,5 +1,94 @@
 # Metrics Managers
 
+## `dhcore` (framework)
+
+`task_benchmark/impl/metrics_manager/dhcore.py` implements the framework
+contract (`supports`, `accepts`, `start`, `collect(window, requests)`, `stop`;
+see `docs/framework-design.md`) on top of Core's resource metrics. It is the
+default manager of the `digitalhub-tvm` provisioner, created from each
+`Deployment` (`handle.project`, `handle.run_id`):
+
+```yaml
+metrics:
+  collect: [cpu, memory, network_rx, network_tx]
+  # - {name: cpu_requested, query: cpu-requested, unit: cores, manager: dhcore}
+
+runtimes:
+  tvm:
+    provisioner: digitalhub-tvm
+    metrics_options: {wait_timeout_s: 120, poll_interval_s: 10}
+```
+
+| Name | Core series | Unit | Notes |
+| --- | --- | --- | --- |
+| `cpu` | `cpu` | cores | summed over the containers of the run |
+| `memory` | `memory` | bytes | summed over the containers |
+| `network_rx` | `*-receive` | bytes/s | cumulative counters turned into rates, summed over interfaces; resets skipped |
+| `network_tx` | `*-send` | bytes/s | as above |
+
+Any other Core series is reachable as a custom request addressed to the manager
+(`manager: dhcore`, `query` = the Core series name, `kind: counter` for rates);
+it keeps the labels of its entry (pod, container, node) and is not summed.
+
+- **Endpoint and credentials** come from the DigitalHub SDK
+  (`get_credentials_and_config()`: `DHCORE_ENDPOINT`, a bearer token or basic
+  user and password). The SDK has no call for resource metrics, so the manager
+  sends `GET {endpoint}/api/v1/-/{project}/resource_metrics/runs/{run_id}`
+  itself. On a `401` it calls `refresh_token()` once and retries.
+- **Clock offset**: read from the `Date` header of Core's answer. Under 1 s it
+  is ignored; otherwise the window is moved to Core's clock and the points back
+  to the driver's, and `clock_offset_s` is reported on each series.
+- **Late points**: Core samples every 15 s and publishes with a delay. The
+  manager polls (`poll_interval_s`) until a point at or after the end of the
+  window exists, at most `wait_timeout_s`; otherwise the series says so in
+  `reason`. An empty window gets a reason that states the step, and fewer than
+  three points get the usual warning: plan runs of at least ~45 s.
+- Only entries whose `dhcore_run` label is the run are used. A run with no
+  resource metrics fails each requested metric on its own, never the case.
+
+## Recording results in DigitalHub: the `digitalhub` sink
+
+`task_benchmark/impl/sink/digitalhub.py` (roadmap M5.4) writes each case result
+to the platform. It is enabled in `output.sinks`, next to the file store. The
+ways to write `output.sinks`, every option and the figures written are in
+[sinks.md](sinks.md).
+
+```yaml
+output:
+  dir: results
+  sinks:
+    - digitalhub
+    # - {name: digitalhub, project: test-deploy, run: <job run id>, model_metrics: false}
+```
+
+Three channels, each optional and each failing alone (a failure is logged and
+noted in `sink.last`, never raised):
+
+- **artifact**: the whole result JSON with `log_artifact`, named
+  `benchmark-{campaign}-{case_id}` (option `artifact_name`) and labelled with
+  tool, campaign, case and status. Written for failed cases too.
+- **run metrics**: the scalar figures with `run.log_metrics`, on the run of the
+  `run` option (for example the benchmark job) or else on the serve run of the
+  case, when the deployment is a DigitalHub one.
+- **model metrics**: the same figures on the Model entity with
+  `model.log_metrics`, keyed `<profile>.<metric>` (option `model_key`, with
+  `{profile}`, `{runtime}`, `{name}`), when the model source is a `store://`
+  model or the `model` option names one.
+
+The figures: quality metrics, `latency_{end_to_end,request}_{mean,p50,p95,p99}_s`,
+`throughput_rps`, `time_per_unit_s`, `error_rate`, `deploy_s`,
+`first_request_s`, and `<metric>_<stat>` for each runtime metric with a single
+ok series (`cpu_avg`, `memory_peak`, ...). Names keep only letters, digits,
+`_`, `.`, `-`, because Core puts them in the URL path. Metrics are logged only
+for results with status `ok`.
+
+Sinks are created by `task-benchmark run` and by `examples/run_spec.py`.
+
+## Legacy managers
+
+The sections below describe the managers of `task_benchmark.legacy`, kept for
+the old examples.
+
 `MetricsManager` is an abstract interface for fetching pod or service metrics:
 
 ```python

@@ -131,3 +131,41 @@ class ResultStore:
         """Identifiers of the cases with one of ``statuses``; resume leaves them out."""
         wanted = set(statuses)
         return {r.case_id for r in self.results() if r.status in wanted}
+
+
+# ----------------------------------------------------------------------
+# Extra sinks (output.sinks in the spec)
+# ----------------------------------------------------------------------
+
+
+class Sinks:
+    """The extra destinations of ``output.sinks``; the file store is always written apart.
+
+    Each sink is created by name with its options and gets every result with
+    ``write(result)``. A failing sink is logged and never stops a campaign.
+    """
+
+    def __init__(self, refs: Iterable[Any] = ()) -> None:
+        from task_benchmark.core import registry
+
+        self.sinks: list[Any] = []
+        for ref in refs:
+            name = ref if isinstance(ref, str) else ref.name
+            options = {} if isinstance(ref, str) else dict(ref.options)
+            if name == "file":  # the campaign store, written anyway
+                continue
+            self.sinks.append(registry.create("sink", name, **options))
+
+    def __bool__(self) -> bool:
+        return bool(self.sinks)
+
+    def write(self, result: CaseResult) -> None:
+        import logging
+
+        for sink in self.sinks:
+            try:
+                sink.write(result)
+            except Exception:  # noqa: BLE001 - a sink must not stop the campaign
+                logging.getLogger(__name__).exception(
+                    "Sink %s failed for case %s", getattr(sink, "name", type(sink).__name__), result.case_id
+                )

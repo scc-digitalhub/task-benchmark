@@ -49,6 +49,14 @@ load:
 
 evaluators: [top-k]
 
+metrics:
+  # From Core's resource metrics of the serve run (manager dhcore, the default of
+  # digitalhub-tvm). Core samples every 15 s: a run shorter than ~45 s has fewer
+  # than three points and gets a warning.
+  collect: [cpu, memory, network_rx, network_tx]
+  # A raw Core series, by its name:
+  # - {name: cpu_requested, query: cpu-requested, unit: cores, manager: dhcore}
+
 runtimes:
   tvm:
     provisioner: digitalhub-tvm
@@ -65,6 +73,8 @@ runtimes:
       # by_arch: {arm64_pi5: {target_num_cores: 4}}
     serve: {}                   # e.g. replicas, workers; resources come from the target
     deploy_timeout_s: 600
+    metrics_manager: dhcore     # the default; null for none
+    metrics_options: {wait_timeout_s: 120, poll_interval_s: 10}
 
 orchestrator:
   kind: local
@@ -73,3 +83,6 @@ orchestrator:
 
 output:
   dir: results
+  # Also write each result to DigitalHub: metrics on the serve run, the result
+  # as an artifact, metrics on the model keyed <profile>.<metric>.
+  sinks: [digitalhub]

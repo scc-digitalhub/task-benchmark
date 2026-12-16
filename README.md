@@ -60,9 +60,10 @@ combination of models, runtimes, targets and load settings is a case.
 | Model adapter | `task-inference` (task level; resamples and chunks audio for speech recognition); `imagenet-224` (tensor level: resize, centre crop, `FP32 [1, 3, 224, 224]`) |
 | Transport | `local-task-inference`, `open-inference-http`, `open-inference-grpc` (binary tensors) |
 | Evaluator | `top-k` (`top1_accuracy`, `top5_accuracy`, `unmapped_label_rate`); `wer` (`wer`, `cer`, `mean_sample_wer`, substitution, deletion and insertion rates), with the text normalisation as an option |
-| Metrics manager | `local-process` |
+| Metrics manager | `local-process`; `dhcore` (CPU, memory and network of a DigitalHub run, from Core's resource metrics) |
 | Provisioner | `local`, `static`, `digitalhub-tvm` (build and compile once, serve with `tvm+serve`; access `direct`, `port-forward` with `dhcli`, `host-rewrite`, `in-cluster`) |
 | Orchestrator | `local` |
+| Sink | `file` (the campaign store); `digitalhub` (run metrics, result artifact, model metrics keyed by profile) |
 
 Wherever a spec expects a name, an import path `package.module:Class` is
 accepted too, so components outside this package need no registration.

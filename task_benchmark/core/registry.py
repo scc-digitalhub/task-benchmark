@@ -75,6 +75,7 @@ _TABLES: dict[str, dict[str, Entry]] = {
         "wer": Entry(f"{_IMPL}.evaluator.wer:WEREvaluator"),
     },
     "metrics_manager": {
+        "dhcore": Entry(f"{_IMPL}.metrics_manager.dhcore:DHCoreMetricsManager", "digitalhub"),
         "local-process": Entry(f"{_IMPL}.metrics_manager.local_process:LocalProcessMetricsManager"),
     },
     "provisioner": {
@@ -90,6 +91,7 @@ _TABLES: dict[str, dict[str, Entry]] = {
         "subprocess": Entry("task_benchmark.core.executor:SubprocessExecutor"),
     },
     "sink": {
+        "digitalhub": Entry(f"{_IMPL}.sink.digitalhub:DigitalHubSink", "digitalhub"),
         "file": Entry("task_benchmark.core.store:ResultStore"),
     },
 }

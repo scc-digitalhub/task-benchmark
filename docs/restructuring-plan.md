@@ -102,7 +102,7 @@ contains; "Later" states what is left.
 | M1.2 Split timing, warm-up, percentiles | `ComposedInvoker` times preprocess, request, postprocess; `ready` binds metadata before the first timed call; warm-up excluded | — |
 | M1.3 Efficient HTTP transport | One kept-alive connection, timeout, optional auth header | Binary tensor extension (open question on TVM) |
 | M1.4 gRPC metadata | `open-inference-grpc` reads the metadata message and normalises shapes to integers; tested against an in-process gRPC server | A run against a real gRPC endpoint |
-| M1.5, M1.6 Project-aware metrics, window resolution | Contract: per-metric status, point counts, warning below three points | `dhcore` manager |
+| M1.5, M1.6 Project-aware metrics, window resolution | Contract: per-metric status, point counts, warning below three points; `dhcore` reads the project and run from the deployment, polls until a point after the window end, corrects the clock offset | — |
 | M1.7 Per-sample errors | Errors recorded per sample; early stop above `max_error_rate` | — |
 | M1.8, M1.9, M1.11 TVM teardown, testbed URL, portability | — | Replaced by the DigitalHub provisioners |
 | M1.10 Schema-valid results | `json/result_schema.json`, version 2 | — |
@@ -132,7 +132,7 @@ contains; "Later" states what is left.
 | M3.3 Static and local provisioners, `local-process` | All three | — |
 | M3.4 DigitalHub provisioner | — | Section 6 |
 | M3.5 TVM preparation | `digitalhub-tvm`: build and compile in `prepare`, reused by labels on the published `tvm-ir` and `tvm-so` models; `tvm+serve` in `deploy`, stopped on exit | `deployTVM` stays in `legacy/` |
-| M3.6 `dhcore` bound to a deployment | — | Section 6 |
+| M3.6 `dhcore` bound to a deployment | `impl/metrics_manager/dhcore.py`: credentials from the SDK, one token refresh on 401; default manager of `digitalhub-tvm` | — |
 | M3.7 Case runner | `run_case` with lifecycle timings; never raises | — |
 | M3.8 Lifecycle tests | A fake provisioner failing in every phase | — |
 | M3.9 Prometheus | — | Section 6 |
@@ -206,10 +206,9 @@ strategies of section 10.3 of the design are in
    profile with campaign and case labels, wait with `run.wait(timeout=...)`,
    yield a `Deployment` with project and run identifier, stop the run on exit.
    Reuse `EndpointAccess` and the run helpers of `digitalhub_common.py`.
-2. **`dhcore` metrics manager (M3.6, M1.5, M1.6).** Created from a
-   `Deployment`, credentials from the SDK configuration, one token refresh on
-   401, clock offset, polling until a point after the window end. Until it
-   exists, `digitalhub-tvm` supplies no default metrics manager.
+2. ~~**`dhcore` metrics manager (M3.6, M1.5, M1.6).**~~ Done, together
+   with the `digitalhub` sink (M5.4): `output.sinks` are now created and
+   written by the CLI and by `examples/run_spec.py`.
 3. **Prometheus metrics manager (M3.9, M3.10).** PromQL templates, discovery
    query, counters differentiated over the exact window, power from meters.
 4. **Binary tensor extension for HTTP (M1.3)**, once the TVM serve runtime is

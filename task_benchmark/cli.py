@@ -19,7 +19,7 @@ from task_benchmark.core.plan import build_plan
 from task_benchmark.core.report import write_reports
 from task_benchmark.core.runner import BenchmarkCase
 from task_benchmark.core.spec import BenchmarkSpec, SpecError
-from task_benchmark.core.store import ResultStore
+from task_benchmark.core.store import ResultStore, Sinks
 
 logger = logging.getLogger("task_benchmark.cli")
 
@@ -98,8 +98,11 @@ def command_run(args: argparse.Namespace) -> int:
         print(f"Stopped {swept} services left by earlier runs")
     store.record_submission(spec.raw, None, [c.case_id for c in plan.cases])
 
+    sinks = Sinks(spec.output.sinks)
+
     def report_case(result: object) -> None:
         print(f"  {result.case_id} {result.status}" + (f": {result.reason}" if result.reason else ""))  # type: ignore[attr-defined]
+        sinks.write(result)  # type: ignore[arg-type]
 
     if hasattr(orchestrator, "on_result"):
         orchestrator.on_result = report_case

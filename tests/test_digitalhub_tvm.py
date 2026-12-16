@@ -59,20 +59,21 @@ class FakeRun:
         if fail:
             self.status.state, self.status.message = "ERROR", fail
             return self
-        if self.action == "build":
-            key = f"store://{PROJECT}/model/tvm-ir/{self.function.name}-ir:{self.id}"
-            self.platform.models[key] = FakeModel(key, "tvm-ir")
-            if self.platform.ir_output:
-                self.outputs = {"ir_module": key}
-            self.status.state = "COMPLETED"
-        elif self.action == "compile":
-            key = f"store://{PROJECT}/model/tvm-so/{self.function.name}-so:{self.id}"
-            self.platform.models[key] = FakeModel(key, "tvm-so")
-            if self.platform.so_where == "function":
-                # Core records the compiled model on the function, keyed by the compile run.
-                self.function.pending[self.id] = {"compiled_so": key, "target_architecture": self.spec.get("target_architecture")}
-            elif self.platform.so_where == "output":
-                self.outputs = {"compiled_so": key}
+        if self.action in ("build", "compile"):
+            kind, output, field = (
+                ("tvm-ir", "ir_module", "ir_model") if self.action == "build" else ("tvm-so", "compiled_so", "compiled_so")
+            )
+            key = f"store://{PROJECT}/model/{kind}/{self.function.name}-{kind}:{self.id}"
+            self.platform.models[key] = FakeModel(key, kind)
+            where = self.platform.where[self.action]
+            if "output" in where:
+                self.outputs = {output: key}
+            if "function" in where:
+                # Core records the model on the function, keyed by the run.
+                self.function.pending[self.id] = {field: key}
+            if "other" in where:
+                # The function holds another key than the output: the output must win.
+                self.function.pending[self.id] = {field: f"store://{PROJECT}/model/{kind}/other:{self.id}"}
             self.status.state = "COMPLETED"
         else:
             self.status.service = {"url": self.platform.service_url.format(id=self.id)}
@@ -133,8 +134,9 @@ class FakePlatform:
         self.models: dict[str, FakeModel] = {}
         self.fail: dict[str, str] = {}
         self.service_url = service_url
-        self.ir_output = True  # the build run names its IR model
-        self.so_where = "function"  # "function": status.compiled_models; "output": run output
+        # Where build and compile name their model: "output" (run outputs), "function"
+        # (function.status.compiled_models[<run id>]), both, or neither.
+        self.where: dict[str, tuple[str, ...]] = {"build": ("output",), "compile": ("output",)}
 
     # The SDK functions the provisioner uses.
     def get_function(self, name: str, project: str) -> FakeFunction:
@@ -213,39 +215,44 @@ def test_prepare_builds_and_compiles_once_across_processes(platform: FakePlatfor
     assert platform.actions()[-2:] == ["build", "compile"]
 
 
-def test_the_compiled_model_comes_from_the_function_status(platform: FakePlatform) -> None:
-    p = provisioner()
-    prepared = p.prepare(MODEL, PI)
-    compile_run = platform.runs[-1]
-    function = platform.functions["yolo26n-cls"]
-    assert compile_run.outputs == {} and function.refreshes >= 1
-    assert prepared.reference == function.status.compiled_models[compile_run.id]["compiled_so"]
-    assert prepared.info["compile_run"] == compile_run.id
-
-
-def test_a_build_without_an_ir_output_fails_before_compiling(platform: FakePlatform) -> None:
-    platform.ir_output = False
-    with pytest.raises(RuntimeError, match="published no 'ir_module' output"):
-        provisioner().prepare(MODEL, PI)
-    assert platform.actions() == ["build"]
-
-
 def test_compile_gets_the_ir_of_the_build(platform: FakePlatform) -> None:
-    provisioner().prepare(MODEL, PI)
+    prepared = provisioner().prepare(MODEL, PI)
+    build, compile_run = platform.runs
+    assert compile_run.spec["ir_model_path"] == build.outputs["ir_module"] == prepared.info["ir_model"]
+    assert prepared.reference == compile_run.outputs["compiled_so"]
+
+
+@pytest.mark.parametrize("action", ["build", "compile"])
+def test_the_run_output_comes_first(platform: FakePlatform, action: str) -> None:
+    platform.where[action] = ("output", "other")
+    prepared = provisioner().prepare(MODEL, PI)
     build, compile_run = platform.runs
     assert compile_run.spec["ir_model_path"] == build.outputs["ir_module"]
+    assert prepared.reference == compile_run.outputs["compiled_so"]
+    assert platform.functions["yolo26n-cls"].refreshes == 0  # the function is not even read
 
 
-def test_the_run_output_is_a_fallback(platform: FakePlatform) -> None:
-    platform.so_where = "output"
+@pytest.mark.parametrize("action", ["build", "compile"])
+def test_the_function_status_is_the_fallback(platform: FakePlatform, action: str) -> None:
+    platform.where[action] = ("function",)
     prepared = provisioner().prepare(MODEL, PI)
-    assert prepared.reference == platform.runs[-1].outputs["compiled_so"]
+    build, compile_run = platform.runs
+    compiled_models = platform.functions["yolo26n-cls"].status.compiled_models
+    if action == "build":
+        assert build.outputs == {} and compiled_models[build.id] == {"ir_model": prepared.info["ir_model"]}
+        assert compile_run.spec["ir_model_path"] == prepared.info["ir_model"]
+    else:
+        assert compile_run.outputs == {} and compiled_models[compile_run.id] == {"compiled_so": prepared.reference}
+    # What was found either way is labelled and found again by a new process.
+    assert provisioner().prepare(MODEL, PI).reused and len(platform.runs) == 2
 
 
-def test_a_compile_without_a_compiled_model_fails(platform: FakePlatform) -> None:
-    platform.so_where = "nowhere"
-    with pytest.raises(RuntimeError, match="compiled_models has no 'compiled_so'"):
+@pytest.mark.parametrize("action, output, field", [("build", "ir_module", "ir_model"), ("compile", "compiled_so", "compiled_so")])
+def test_a_run_naming_no_model_fails(platform: FakePlatform, action: str, output: str, field: str) -> None:
+    platform.where[action] = ()
+    with pytest.raises(RuntimeError, match=f"no run output '{output}' and no '{field}' in function status"):
         provisioner().prepare(MODEL, PI)
+    assert platform.actions()[-1] == action  # a build without IR stops before compiling
 
 
 def test_per_architecture_compile_settings(platform: FakePlatform) -> None:

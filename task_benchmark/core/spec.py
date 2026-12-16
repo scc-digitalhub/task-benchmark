@@ -301,9 +301,20 @@ def _parse(data: Mapping[str, Any], base_dir: Path | None) -> BenchmarkSpec:
 
     # output
     output_data = _mapping(data.get("output"), "output")
+    sinks = []
+    for index, entry in enumerate(_list(output_data.get("sinks"), "output.sinks")):
+        path = f"output.sinks[{index}]"
+        if not isinstance(entry, (str, Mapping)):
+            raise SpecError(path, "a sink is a name or a mapping with 'name' and its options")
+        try:
+            ref = ComponentRef.parse(entry)
+        except (ValueError, TypeError) as exc:
+            raise SpecError(path, str(exc)) from None
+        _check_name("sink", ref.name, path)
+        sinks.append(ref)
     output = OutputSpec(
         dir=str(output_data.get("dir", "results")),
-        sinks=tuple(ComponentRef.parse(e) for e in _list(output_data.get("sinks"), "output.sinks")),
+        sinks=tuple(sinks),
         keep_series=bool(output_data.get("keep_series", False)),
     )
 
